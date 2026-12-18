@@ -1,0 +1,6 @@
+node_modules/
+.wrangler/
+.dev.vars
+worker/wrangler.toml
+collector/custos.config.json
+*.log
