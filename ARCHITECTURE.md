@@ -35,7 +35,8 @@ custos는 두 부분이다. 사용자 PC에서 도는 **collector**가 AI 도구
 1. 설정 읽기: `--config`, `CUSTOS_CONFIG`, `collector/custos.config.json` 순. 없으면 기본(`claude`, `codex`, `agy`, `grok`).
 2. 어댑터를 위에서부터 하나씩 실행(각각 시간 제한, 기본 30초).
    - 명령이 설치돼 있지 않으면 건너뛴다. 판단: `ENOENT`, Windows는 실행 전에 `PATH`·`PATHEXT`에서 명령 파일을 찾는다(`onWindowsPath`). 실제 Windows 11에서 `cmd.exe /d /s /c`는 없는 명령에 9009가 아니라 1을 돌려주고 메시지는 언어마다 달라서, 실행 결과로는 구별할 수 없다.
-   - Windows에서 명령은 `cmd.exe /d /s /c "<명령>"`으로 직접 부른다(`.cmd` 실행 파일 때문). 인자에 `" % ! ^ & | < >`나 줄바꿈이 있으면 실행하지 않는다.
+   - Windows에서 명령은 `cmd.exe /d /s /c "<절대 경로> <인자>"`로 직접 부른다(`.cmd` 실행 파일 때문). 명령 이름은 `PATH`의 절대 경로 폴더에서 찾은 파일로 바꾼다(`resolveWindowsCommand`). `cmd.exe`는 현재 폴더를 `PATH`보다 먼저 찾기 때문에, 이름만 넘기면 collector를 손으로 실행한 폴더의 `agy.cmd` 같은 파일이 대신 실행될 수 있다. 인자에 `" % ! ^ & | < >`나 줄바꿈이 있으면 실행하지 않는다.
+   - 모든 자식 프로세스: 작업 폴더는 홈 폴더, 환경변수에서 `CUSTOS_*`를 빼고, Windows에서는 `NoDefaultCurrentDirectoryInExePath=1`을 넣는다.
 3. 걸러내기:
    - **안 쓰는 AI 숨기기**(`hide_unused`, 기본 켬): 모든 창이 사용률 0%이고 리셋 시각도 없는 소스는 보내지 않는다. 지금 창에서 한 번도 안 쓴 도구라는 뜻이다. 한 번이라도 쓰면 리셋 시각이 생겨 다시 나타난다.
    - **늘 보이기**(`always_show`): 여기 적은 소스 키(예: `["agy-3p"]`)는 안 써도 숨기지 않는다. 아직 안 쓴 다른 모델 한도의 남은 양을 늘 보고 싶을 때 쓴다.
@@ -57,7 +58,7 @@ custos는 두 부분이다. 사용자 PC에서 도는 **collector**가 AI 도구
 
 1. 토큰 확인: `INGEST_TOKEN`(원문) 또는 `INGEST_TOKEN_SHA256`(해시만 저장, 받은 토큰을 해시해 비교). 비교는 상수 시간. 둘 다 없으면 503.
 2. 크기 16KB 이하, JSON.
-3. 스키마 검증(`core.js validateSnapshot`): `v`=1, `ts`는 서버 시각 기준 하루 전~10분 뒤, 소스 1~12개, 키 `^[a-z0-9][a-z0-9_-]{0,23}$`, 창 6개까지, `used_pct` 0~1000. 문자열은 길이를 자르고 제어 문자·줄바꿈을 공백으로 바꾼다(MCP 줄 출력이나 대시보드에 가짜 줄을 끼워 넣지 못하게).
+3. 스키마 검증(`core.js validateSnapshot`): `v`=1, `ts`는 서버 시각 기준 하루 전~10분 뒤, 소스 1~12개, 키 `^[a-z0-9][a-z0-9_-]{0,23}$`, 창 6개까지, `used_pct` 0~1000. 문자열은 길이를 자르고 제어 문자·줄바꿈을 공백으로 바꾸고, 보이지 않는 서식 문자(`\p{Cf}`)를 지우고, `|`를 `/`로 바꾼다(MCP 줄 출력이나 대시보드에 가짜 줄·칸을 끼워 넣지 못하게). `plan`·`model`·`models`는 글자·숫자·공백과 `._()+-:/,`만 남긴다.
 4. 저장: KV 키 `day:<현지 날짜>`(`TZ_OFFSET_MINUTES` 기준)의 배열 끝에 붙인다. 하루 600개까지, `RETENTION_DAYS`(기본 35일) 뒤 KV가 자동 삭제.
 
 ### 2-2. 최신 값 만들기
@@ -83,7 +84,7 @@ custos는 두 부분이다. 사용자 PC에서 도는 **collector**가 AI 도구
 | `POST /mcp`, `POST /mcp/<READ_TOKEN>` | Bearer 또는 경로 토큰(`ALLOW_PATH_TOKEN=false`면 Bearer만) | MCP JSON-RPC |
 | `GET /health` | 없음 | `ok` |
 
-**대시보드 로그인**: `?key=<READ_TOKEN>`으로 한 번 열면 서버가 쿠키를 심고 `?key=` 없는 주소로 303을 보낸다. 쿠키 값은 읽기 토큰 원문이 아니라 HMAC-SHA256 값이다(키: `SESSION_KEY`, 없으면 읽기 토큰). 쿠키가 새도 토큰 원문은 드러나지 않고, 키를 바꾸면 모든 쿠키가 무효가 된다. 읽기 토큰은 `READ_TOKEN_SHA256`로 해시만 둘 수도 있다. 쿠키 속성 `HttpOnly; Secure; SameSite=Strict; Max-Age=30일`.
+**대시보드 로그인**: `?key=<READ_TOKEN>`으로 한 번 열면 서버가 쿠키를 심고 `?key=` 없는 주소로 303을 보낸다. 쿠키 값은 `<발급 시각>.<HMAC-SHA256>`이다(키: `SESSION_KEY`, 없으면 읽기 토큰. 메시지: 읽기 토큰의 SHA-256과 발급 시각). 쿠키가 새도 토큰 원문은 드러나지 않는다. 서버는 발급 30일이 지난 쿠키를 거부하고, 읽기 토큰이나 `SESSION_KEY`를 바꾸면 모든 쿠키가 무효가 된다. 읽기 토큰은 `READ_TOKEN_SHA256`로 해시만 둘 수도 있다. 쿠키 속성 `HttpOnly; Secure; SameSite=Strict; Max-Age=30일`.
 
 **MCP**: Streamable HTTP에서 JSON 응답만 쓴다(세션 ID·SSE 없음, 배치 요청 400). `initialize`(2025-11-25, 2025-06-18, 2025-03-26), `ping`, `tools/list`, `tools/call`. 도구 두 개, 모두 읽기 전용:
 - `get_usage`: 소스·창마다 한 줄(`시각 | 소스 창 [플랜] | used % | left % | resets 시각 | stale`)과 같은 내용의 구조화 데이터.

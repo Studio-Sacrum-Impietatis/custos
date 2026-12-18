@@ -59,7 +59,7 @@ export async function handleMcp(message, tools) {
     case 'tools/call': {
       const name = params.name;
       const args = params.arguments || {};
-      if (!tools[name]) return { status: 200, body: rpcError(id, -32602, 'unknown tool: ' + String(name).slice(0, 64)) };
+      if (typeof name !== 'string' || !Object.hasOwn(tools, name)) return { status: 200, body: rpcError(id, -32602, 'unknown tool: ' + String(name).slice(0, 64)) };
       try {
         const out = await tools[name](args);
         return {

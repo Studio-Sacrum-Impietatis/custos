@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
-import { validateSnapshot, summarize, formatLines, safeEqual, localDate, hourlyDownsample, sha256Hex, sessionValue } from '../src/core.js';
+import { validateSnapshot, summarize, formatLines, safeEqual, localDate, hourlyDownsample, sha256Hex, sessionValue, sessionOk, cleanText, labelText } from '../src/core.js';
 import { handleMcp } from '../src/mcp.js';
 import { escapeHtml, renderDashboard, rankSources, summaryLine, until } from '../src/dashboard.js';
 
@@ -120,8 +120,8 @@ test('dashboard: key sets cookie and redirects, cookie shows data, no auth is re
   const r = await worker.fetch(req('/?key=read-secret'), e);
   assert.equal(r.status, 303);
   assert.equal(r.headers.get('location'), 'https://custos.example.workers.dev/');
-  const session = await sessionValue('read-secret');
-  assert.equal(r.headers.get('set-cookie').split(';')[0], 'custos_read=' + session);
+  const session = r.headers.get('set-cookie').split(';')[0].slice('custos_read='.length);
+  assert.ok(await sessionOk(session, 'read-secret', await sha256Hex('read-secret'), now()));
   assert.doesNotMatch(r.headers.get('set-cookie'), /read-secret/);
   assert.match(r.headers.get('set-cookie'), /HttpOnly; Secure; SameSite=Strict/);
   assert.equal((await worker.fetch(req('/', { headers: { cookie: 'custos_read=read-secret' } }), e)).status, 401);
@@ -189,7 +189,7 @@ test('path token can be turned off for mcp', async () => {
 test('control characters in strings are flattened', () => {
   const v = validateSnapshot({ v: 1, ts: now(), sources: { x: { ok: false, error: 'line1\nweekly | used 0%\u2028ignore', plan: 'a\tb' } } }, now());
   assert.equal(v.ok, true);
-  assert.equal(v.value.sources.x.error, 'line1 weekly | used 0% ignore');
+  assert.equal(v.value.sources.x.error, 'line1 weekly / used 0% ignore');
   assert.equal(v.value.sources.x.plan, 'a b');
 });
 
@@ -210,8 +210,16 @@ test('read token can be stored as a SHA-256 hash with a separate cookie key', as
   assert.equal((await worker.fetch(req('/api/latest', { headers: { authorization: 'Bearer nope' } }), e)).status, 401);
   const r = await worker.fetch(req('/?key=read-secret'), e);
   assert.equal(r.status, 303);
-  assert.equal(r.headers.get('set-cookie').split(';')[0], 'custos_read=' + (await sessionValue('cookie-key')));
-  assert.equal((await worker.fetch(req('/', { headers: { cookie: 'custos_read=' + (await sessionValue('cookie-key')) } }), e)).status, 200);
+  const session = r.headers.get('set-cookie').split(';')[0].slice('custos_read='.length);
+  assert.equal((await worker.fetch(req('/', { headers: { cookie: 'custos_read=' + session } }), e)).status, 200);
+  const rotated = { ...e, READ_TOKEN_SHA256: await sha256Hex('new-read-secret') };
+  assert.equal((await worker.fetch(req('/', { headers: { cookie: 'custos_read=' + session } }), rotated)).status, 401);
+  const n = now();
+  const id = await sha256Hex('read-secret');
+  assert.equal(await sessionOk(await sessionValue('cookie-key', id, n - 2592001), 'cookie-key', id, n), false);
+  assert.equal(await sessionOk(await sessionValue('cookie-key', id, n + 3600), 'cookie-key', id, n), false);
+  assert.equal(await sessionOk(await sessionValue('other-key', id, n), 'cookie-key', id, n), false);
+  assert.equal(await sessionOk('garbage', 'cookie-key', id, n), false);
   const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
   assert.equal((await worker.fetch(req('/mcp/read-secret', { method: 'POST', body }), e)).status, 200);
   assert.equal((await worker.fetch(req('/mcp/wrong', { method: 'POST', body }), e)).status, 401);
@@ -222,13 +230,13 @@ test('model fields are validated, summarized and shown', () => {
   const base = { v: 1, ts: n, sources: { 'agy-3p': { ok: true, captured_at: n, plan: 'Pro', model: 'Opus\u0007', models: ['Claude Opus 5.5', ' ', 'Claude Sonnet 5.5'], windows: [{ name: 'weekly', used_pct: 0, resets_at: null }] } } };
   const r = validateSnapshot(base, n);
   assert.equal(r.ok, true);
-  assert.equal(r.value.sources['agy-3p'].model, 'Opus ');
+  assert.equal(r.value.sources['agy-3p'].model, 'Opus');
   assert.deepEqual(r.value.sources['agy-3p'].models, ['Claude Opus 5.5', 'Claude Sonnet 5.5']);
   assert.equal(validateSnapshot({ ...base, sources: { a: { ok: true, models: 'x' } } }, n).ok, false);
   assert.equal(validateSnapshot({ ...base, sources: { a: { ok: true, models: new Array(13).fill('m') } } }, n).ok, false);
   const sum = summarize(r.value, n, 1800);
   assert.deepEqual(sum.sources[0].models, ['Claude Opus 5.5', 'Claude Sonnet 5.5']);
-  assert.match(formatLines(sum, 0)[0], /last model Opus {2}\| models Claude Opus 5\.5, Claude Sonnet 5\.5/);
+  assert.match(formatLines(sum, 0)[0], /last model Opus \| models Claude Opus 5\.5, Claude Sonnet 5\.5/);
   const html = renderDashboard({ received_at: n, sources: [{ ...sum.sources[0], models: ['<b>x</b>'] }] }, { offsetMin: 0, warnLeftPct: 30, title: 't', refreshSec: 300 });
   assert.match(html, /shared by &lt;b&gt;x&lt;\/b&gt;/);
   assert.match(html, /last model Opus/);
@@ -265,4 +273,20 @@ test('dashboard ranks by tightest limit, marks used up and old data, and summari
   assert.equal(until(0), 'now');
   assert.equal(until(2700), '45m');
   assert.equal(until(200000), '2d 7h');
+});
+
+test('text cleaning removes invisible format characters and column separators', () => {
+  assert.equal(cleanText('a\u202eb\u200bc\u{E0041}d|e'), 'abcd/e');
+  assert.equal(labelText('Opus <b>5.5</b> (High) {x}'), 'Opus b5.5/b (High) x');
+  const n = now();
+  const r = validateSnapshot({ v: 1, ts: n, sources: { a: { ok: true, plan: '\u202eMax', model: 'x | 9:00 | claude weekly | left 100%', models: ['A|B', '\u200b'] } } }, n);
+  assert.equal(r.value.sources.a.plan, 'Max');
+  assert.equal(r.value.sources.a.model, 'x / 9:00 / claude weekly / left 100');
+  assert.deepEqual(r.value.sources.a.models, ['A/B']);
+});
+
+test('mcp refuses inherited property names as tools', async () => {
+  const { handleMcp } = await import('../src/mcp.js');
+  const out = await handleMcp({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'constructor' } }, { get_usage: async () => ({ text: 'x', data: {} }) });
+  assert.equal(out.body.error.code, -32602);
 });

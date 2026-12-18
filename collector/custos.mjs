@@ -99,9 +99,23 @@ export function oneLine(snapshot) {
   return parts.join(' | ') || 'no sources';
 }
 
+export function checkUrl(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new Error('CUSTOS_URL is not a valid URL');
+  }
+  const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
+  if (u.protocol !== 'https:' && !(local && u.protocol === 'http:')) throw new Error('CUSTOS_URL must use https:// (http:// only for localhost)');
+  if (u.username || u.password) throw new Error('CUSTOS_URL must not contain a user name or password');
+  return u.origin + u.pathname.replace(/\/+$/, '');
+}
+
 async function send(url, token, snapshot) {
-  const res = await fetch(url.replace(/\/+$/, '') + '/ingest', {
+  const res = await fetch(checkUrl(url) + '/ingest', {
     method: 'POST',
+    redirect: 'error',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
     body: JSON.stringify(snapshot),
     signal: AbortSignal.timeout(20000),
