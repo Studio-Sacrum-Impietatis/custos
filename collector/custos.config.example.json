@@ -1,0 +1,9 @@
+{
+  "providers": [
+    { "type": "claude" },
+    { "type": "codex", "mode": "session-log" },
+    { "type": "agy" },
+    { "type": "grok" },
+    { "type": "command", "key": "my-tool", "command": "my-usage-cli", "args": ["--json"], "enabled": false }
+  ]
+}

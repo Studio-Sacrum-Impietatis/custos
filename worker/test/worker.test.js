@@ -1,0 +1,167 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../src/index.js';
+import { validateSnapshot, summarize, formatLines, safeEqual, localDate, hourlyDownsample } from '../src/core.js';
+import { handleMcp } from '../src/mcp.js';
+import { escapeHtml, renderDashboard } from '../src/dashboard.js';
+
+function kv() {
+  const m = new Map();
+  return { m, async get(k) { return m.has(k) ? m.get(k) : null; }, async put(k, v) { m.set(k, v); } };
+}
+
+function env(extra) {
+  return { USAGE: kv(), INGEST_TOKEN: 'in-secret', READ_TOKEN: 'read-secret', TZ_OFFSET_MINUTES: '540', ...(extra || {}) };
+}
+
+function snap(ts, used) {
+  return { v: 1, ts, sources: { claude: { ok: true, captured_at: ts - 60, plan: 'subscription', windows: [{ name: 'weekly', used_pct: used, resets_at: ts + 3600 }] } } };
+}
+
+const now = () => Math.floor(Date.now() / 1000);
+
+test('validateSnapshot accepts a good snapshot and normalizes', () => {
+  const r = validateSnapshot(snap(now(), 79.04), now());
+  assert.equal(r.ok, true);
+  assert.equal(r.value.sources.claude.windows[0].used_pct, 79);
+  assert.equal(r.value.sources.claude.windows[0].window_mins, null);
+});
+
+test('validateSnapshot rejects bad input', () => {
+  const n = now();
+  assert.equal(validateSnapshot(null, n).ok, false);
+  assert.equal(validateSnapshot({ ...snap(n, 1), v: 2 }, n).ok, false);
+  assert.equal(validateSnapshot(snap(n - 90000, 1), n).ok, false);
+  assert.equal(validateSnapshot({ v: 1, ts: n, sources: { 'Bad Key': { ok: true } } }, n).ok, false);
+  assert.equal(validateSnapshot({ v: 1, ts: n, sources: { a: { ok: true, windows: [{ name: 'x', used_pct: -1 }] } } }, n).ok, false);
+  assert.equal(validateSnapshot({ v: 1, ts: n, sources: {} }, n).ok, false);
+});
+
+test('summarize computes left, staleness and passed resets', () => {
+  const n = 1000000;
+  const s = summarize({ v: 1, ts: n, sources: { a: { ok: true, captured_at: n - 4000, plan: null, via: null, error: null, windows: [{ name: '5h', used_pct: 20, resets_at: n - 10, window_mins: 300 }] } } }, n, 1800);
+  assert.equal(s.sources[0].stale, true);
+  assert.equal(s.sources[0].windows[0].left_pct, 80);
+  assert.equal(s.sources[0].windows[0].reset_passed, true);
+  assert.match(formatLines(s, 0)[0], /a 5h \| used 20% \| left 80% .*window reset since measurement.*stale/);
+});
+
+test('safeEqual', () => {
+  assert.equal(safeEqual('abc', 'abc'), true);
+  assert.equal(safeEqual('abc', 'abd'), false);
+  assert.equal(safeEqual('abc', 'ab'), false);
+  assert.equal(safeEqual('', ''), false);
+  assert.equal(safeEqual(undefined, 'a'), false);
+});
+
+test('localDate applies the offset', () => {
+  assert.equal(localDate(Date.parse('2026-12-18T16:00:00Z') / 1000, 540), '2026-12-19');
+  assert.equal(localDate(Date.parse('2026-12-18T14:00:00Z') / 1000, 540), '2026-12-18');
+});
+
+test('hourlyDownsample keeps the last snapshot per hour', () => {
+  const out = hourlyDownsample([{ ts: 3600 }, { ts: 3700 }, { ts: 7300 }]);
+  assert.deepEqual(out.map((s) => s.ts), [3700, 7300]);
+});
+
+test('escapeHtml and dashboard escape source data', () => {
+  assert.equal(escapeHtml('<a href="x">&</a>'), '&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;');
+  const html = renderDashboard({ received_at: 0, sources: [{ source: '<x>', ok: false, error: '<script>', measured_at: 0, age_sec: 5, stale: false, windows: [] }] }, { offsetMin: 0, warnLeftPct: 30, title: 't', refreshSec: 300 });
+  assert.ok(!html.includes('<script>'));
+  assert.ok(html.includes('&lt;x&gt;'));
+});
+
+test('mcp initialize, list, call and errors', async () => {
+  const tools = { get_usage: async () => ({ text: 'hi', data: { a: 1 } }) };
+  const init = await handleMcp({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }, tools);
+  assert.equal(init.body.result.protocolVersion, '2025-06-18');
+  const odd = await handleMcp({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '1999-01-01' } }, tools);
+  assert.equal(odd.body.result.protocolVersion, '2025-11-25');
+  assert.equal((await handleMcp({ jsonrpc: '2.0', method: 'notifications/initialized' }, tools)).status, 202);
+  const list = await handleMcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, tools);
+  assert.deepEqual(list.body.result.tools.map((t) => t.name), ['get_usage', 'get_history']);
+  const call = await handleMcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_usage', arguments: {} } }, tools);
+  assert.equal(call.body.result.content[0].text, 'hi');
+  assert.deepEqual(call.body.result.structuredContent, { a: 1 });
+  assert.equal((await handleMcp({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'nope' } }, tools)).body.error.code, -32602);
+  assert.equal((await handleMcp({ jsonrpc: '2.0', id: 5, method: 'nope' }, tools)).body.error.code, -32601);
+  assert.equal((await handleMcp([], tools)).status, 400);
+});
+
+function req(path, init) {
+  return new Request('https://custos.example.workers.dev' + path, init);
+}
+
+test('ingest needs the ingest token and stores by local day', async () => {
+  const e = env();
+  assert.equal((await worker.fetch(req('/ingest', { method: 'POST', body: '{}' }), e)).status, 401);
+  assert.equal((await worker.fetch(req('/ingest', { method: 'POST', headers: { authorization: 'Bearer read-secret' }, body: '{}' }), e)).status, 401);
+  assert.equal((await worker.fetch(req('/ingest', { method: 'GET' }), e)).status, 405);
+  const bad = await worker.fetch(req('/ingest', { method: 'POST', headers: { authorization: 'Bearer in-secret' }, body: '{"v":1}' }), e);
+  assert.equal(bad.status, 400);
+  const ok = await worker.fetch(req('/ingest', { method: 'POST', headers: { authorization: 'Bearer in-secret' }, body: JSON.stringify(snap(now(), 50)) }), e);
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.equal(body.stored, localDate(now(), 540));
+  assert.equal(JSON.parse(e.USAGE.m.get('day:' + body.stored)).length, 1);
+});
+
+test('unconfigured tokens fail closed', async () => {
+  const e = env({ INGEST_TOKEN: '', READ_TOKEN: '' });
+  assert.equal((await worker.fetch(req('/ingest', { method: 'POST', body: '{}' }), e)).status, 503);
+  assert.equal((await worker.fetch(req('/'), e)).status, 503);
+  assert.equal((await worker.fetch(req('/mcp', { method: 'POST', body: '{}' }), e)).status, 503);
+});
+
+test('dashboard: key sets cookie and redirects, cookie shows data, no auth is refused', async () => {
+  const e = env();
+  await worker.fetch(req('/ingest', { method: 'POST', headers: { authorization: 'Bearer in-secret' }, body: JSON.stringify(snap(now(), 79)) }), e);
+  assert.equal((await worker.fetch(req('/'), e)).status, 401);
+  const r = await worker.fetch(req('/?key=read-secret'), e);
+  assert.equal(r.status, 303);
+  assert.equal(r.headers.get('location'), 'https://custos.example.workers.dev/');
+  assert.match(r.headers.get('set-cookie'), /^custos_read=read-secret; .*HttpOnly; Secure; SameSite=Strict/);
+  const page = await worker.fetch(req('/', { headers: { cookie: 'x=1; custos_read=read-secret' } }), e);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /21% left/);
+  assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
+  const api = await worker.fetch(req('/api/latest', { headers: { authorization: 'Bearer read-secret' } }), e);
+  assert.equal((await api.json()).sources[0].windows[0].left_pct, 21);
+});
+
+test('mcp endpoint via path token and bearer', async () => {
+  const e = env();
+  await worker.fetch(req('/ingest', { method: 'POST', headers: { authorization: 'Bearer in-secret' }, body: JSON.stringify(snap(now(), 10)) }), e);
+  const body = JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'get_usage', arguments: {} } });
+  assert.equal((await worker.fetch(req('/mcp/wrong', { method: 'POST', body }), e)).status, 401);
+  const r = await worker.fetch(req('/mcp/read-secret', { method: 'POST', body }), e);
+  const j = await r.json();
+  assert.match(j.result.content[0].text, /claude weekly \[subscription\] \| used 10% \| left 90%/);
+  const h = await worker.fetch(req('/mcp', { method: 'POST', headers: { authorization: 'Bearer read-secret' }, body: JSON.stringify({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'get_history', arguments: { days: 2, source: 'claude' } } }) }), e);
+  const hj = await h.json();
+  assert.equal(hj.result.structuredContent.rows.length, 1);
+  const n = await worker.fetch(req('/mcp/read-secret', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) }), e);
+  assert.equal(n.status, 202);
+  assert.equal((await worker.fetch(req('/mcp/read-secret', { method: 'POST', body: 'nope' }), e)).status, 400);
+});
+
+test('health and 404', async () => {
+  const e = env();
+  assert.equal(await (await worker.fetch(req('/health'), e)).text(), 'ok');
+  assert.equal((await worker.fetch(req('/nope'), e)).status, 404);
+});
+
+test('latest view keeps the newest value of every source across snapshots', async () => {
+  const e = env();
+  const n = now();
+  const a = { v: 1, ts: n - 120, sources: { codex: { ok: true, captured_at: n - 130, windows: [{ name: '30d', used_pct: 3 }] }, claude: { ok: true, windows: [{ name: 'weekly', used_pct: 70 }] } } };
+  const b = { v: 1, ts: n - 10, sources: { claude: { ok: true, windows: [{ name: 'weekly', used_pct: 80 }] } } };
+  for (const x of [a, b]) await worker.fetch(req('/ingest', { method: 'POST', headers: { authorization: 'Bearer in-secret' }, body: JSON.stringify(x) }), e);
+  const j = await (await worker.fetch(req('/api/latest', { headers: { authorization: 'Bearer read-secret' } }), e)).json();
+  const by = Object.fromEntries(j.sources.map((s) => [s.source, s]));
+  assert.equal(by.claude.windows[0].used_pct, 80);
+  assert.equal(by.claude.measured_at, n - 10);
+  assert.equal(by.codex.windows[0].used_pct, 3);
+  assert.equal(j.received_at, n - 10);
+});

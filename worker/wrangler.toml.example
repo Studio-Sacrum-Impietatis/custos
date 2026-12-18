@@ -1,0 +1,14 @@
+name = "custos"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+TZ_OFFSET_MINUTES = "0"
+STALE_AFTER_MINUTES = "30"
+RETENTION_DAYS = "35"
+WARN_LEFT_PERCENT = "30"
+DASHBOARD_TITLE = "custos"
+
+[[kv_namespaces]]
+binding = "USAGE"
+id = "<your-kv-namespace-id>"
