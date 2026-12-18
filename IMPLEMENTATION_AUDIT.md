@@ -74,4 +74,6 @@
 - 모델 이름은 공개 정보라 새로 생기는 민감 정보는 없다. 계정·이메일은 여전히 보내지 않는다.
 
 ### 확인
-- 테스트: `collector` 23개, `worker` 20개 통과(Node 24.x, 26.15.1, Linux).
+- 테스트: `collector` 24개, `worker` 20개 통과(Node 24.x, 26.15.1, Linux).
+- Windows 11 실기(병합 전 임시 작업 폴더, 전송 없이 `--dry-run --json`): codex `model` gpt-6-luna, agy-gemini `models` 5개(그룹 `description`의 "Models within this group: …"에서 읽음). agy `usage --json`에는 요금제 필드가 없다.
+- 설정 파일에 `providers`가 없으면 아무 어댑터도 돌지 않던 문제를 실기 점검에서 찾아, 기본 어댑터를 쓰게 고쳤다.

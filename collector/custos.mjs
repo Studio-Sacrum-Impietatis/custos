@@ -12,6 +12,11 @@ import command from './providers/command.mjs';
 export const PROVIDERS = { claude, codex, agy, grok, command };
 export const DEFAULT_CONFIG = { providers: [{ type: 'claude' }, { type: 'codex' }, { type: 'agy' }, { type: 'grok' }] };
 
+export function withDefaults(config) {
+  const c = config && typeof config === 'object' && !Array.isArray(config) ? config : {};
+  return Array.isArray(c.providers) ? c : { ...c, providers: DEFAULT_CONFIG.providers };
+}
+
 export function parseArgs(argv) {
   const a = { config: null, dryRun: false, json: false, quiet: false, every: 0 };
   for (let i = 0; i < argv.length; i++) {
@@ -116,7 +121,7 @@ async function once(args) {
   const cfgPath = args.config || process.env.CUSTOS_CONFIG || join(here, 'custos.config.json');
   let config = DEFAULT_CONFIG;
   try {
-    config = JSON.parse(await readFile(cfgPath, 'utf8'));
+    config = withDefaults(JSON.parse(await readFile(cfgPath, 'utf8')));
   } catch (e) {
     if (e.code !== 'ENOENT' || args.config) throw e;
   }

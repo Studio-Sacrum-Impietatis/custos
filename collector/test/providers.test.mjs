@@ -4,7 +4,7 @@ import { parseClaudeSnapshot } from '../providers/claude.mjs';
 import { parseCodexSessionLog, parseAppServerResult, lastCodexModel } from '../providers/codex.mjs';
 import { parseAgyUsageJson, groupModels } from '../providers/agy.mjs';
 import { parseGrokUsageJson } from '../providers/grok.mjs';
-import { collectAll, oneLine, parseArgs, isUnused, cleanError, ingestToken } from '../custos.mjs';
+import { collectAll, oneLine, parseArgs, isUnused, cleanError, ingestToken, withDefaults, DEFAULT_CONFIG } from '../custos.mjs';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -132,7 +132,8 @@ test('codex session log reports the model of the last turn_context', () => {
 });
 
 test('agy groups list the models that share the limit', () => {
-  assert.deepEqual(groupModels({ description: 'Shared by: Gemini 4 Neon, Gemini 4 Carbon.' }), ['Gemini 4 Neon', 'Gemini 4 Carbon']);
+  assert.deepEqual(groupModels({ description: 'Models within this group: Gemini 4 Neon, Gemini 4 Carbon, Orchestrator (Neon)' }), ['Gemini 4 Neon', 'Gemini 4 Carbon', 'Orchestrator (Neon)']);
+  assert.deepEqual(groupModels({ name: 'Claude and GPT models', description: 'Models within this group: Claude Opus 5.5, Claude Sonnet 5.5', buckets: [] }), ['Claude Opus 5.5', 'Claude Sonnet 5.5']);
   assert.deepEqual(groupModels({ models: [{ display_name: 'Claude Opus 5.5' }, 'Claude Sonnet 5.5', 7] }), ['Claude Opus 5.5', 'Claude Sonnet 5.5']);
   assert.equal(groupModels({ name: 'x' }), null);
 });
@@ -147,4 +148,9 @@ test('plan label from config and always_show override hiding', async () => {
   assert.equal(shown.snapshot.sources.claude.plan, 'Max');
   assert.equal(shown.snapshot.sources.claude.model, 'Opus');
   assert.match(oneLine(shown.snapshot), /claude\[Max\]\{Opus\}/);
+});
+
+test('a config file without providers keeps the default providers', () => {
+  assert.deepEqual(withDefaults({ always_show: ['agy-3p'] }), { always_show: ['agy-3p'], providers: DEFAULT_CONFIG.providers });
+  assert.deepEqual(withDefaults({ providers: [{ type: 'codex' }] }).providers, [{ type: 'codex' }]);
 });

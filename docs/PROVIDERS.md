@@ -1,6 +1,6 @@
 # 어댑터(provider)
 
-collector는 `custos.config.json`의 `providers` 배열을 위에서부터 실행한다. 파일이 없으면 `claude`, `codex`, `agy`, `grok`을 기본 옵션으로 돌린다. 명령이 설치돼 있지 않은 도구는 건너뛴다.
+collector는 `custos.config.json`의 `providers` 배열을 위에서부터 실행한다. 파일이 없거나 파일에 `providers`가 없으면 `claude`, `codex`, `agy`, `grok`을 기본 옵션으로 돌린다. 명령이 설치돼 있지 않은 도구는 건너뛴다.
 
 최상위 옵션 `hide_unused`(기본 `true`): 모든 창이 사용률 0%이고 리셋 시각이 없는 소스는 보내지 않는다. 지금 창에서 쓰지 않은 도구를 대시보드에서 빼려는 것이다. 쓰기 시작하면 리셋 시각이 생겨 다시 나타난다. 끄려면 `"hide_unused": false`.
 
