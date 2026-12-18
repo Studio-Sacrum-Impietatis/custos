@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { processSpec, quoteWinArg, isMissingCommand, onWindowsPath, run } from '../lib/exec.mjs';
+import { processSpec, quoteWinArg, isMissingCommand, onWindowsPath, run, resolveWindowsCommand, childEnv } from '../lib/exec.mjs';
 import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { tmpdir, homedir } from 'node:os';
+import { join, delimiter } from 'node:path';
 
 test('onWindowsPath finds commands through PATH and PATHEXT', () => {
   const dir = mkdtempSync(join(tmpdir(), 'custos-'));
@@ -21,14 +21,20 @@ test('a command that does not exist is reported as missing on every platform', a
 });
 
 test('non-windows runs the command directly', () => {
-  assert.deepEqual(processSpec('agy', ['usage', '--json'], 'linux'), { file: 'agy', args: ['usage', '--json'], options: {} });
+  const spec = processSpec('agy', ['usage', '--json'], 'linux');
+  assert.equal(spec.file, 'agy');
+  assert.deepEqual(spec.args, ['usage', '--json']);
+  assert.equal(spec.options.cwd, homedir());
 });
 
 test('windows goes through cmd.exe without the shell option', () => {
-  const spec = processSpec('codex', ['app-server', '--listen', 'stdio://'], 'win32', 'C:\\Windows\\system32\\cmd.exe');
+  const spec = processSpec('codex', ['app-server', '--listen', 'stdio://'], 'win32', 'C:\\Windows\\system32\\cmd.exe', () => 'C:\\Tools\\npm\\codex.cmd');
   assert.equal(spec.file, 'C:\\Windows\\system32\\cmd.exe');
-  assert.deepEqual(spec.args, ['/d', '/s', '/c', '"codex app-server --listen stdio://"']);
-  assert.deepEqual(spec.options, { windowsVerbatimArguments: true });
+  assert.deepEqual(spec.args, ['/d', '/s', '/c', '"C:\\Tools\\npm\\codex.cmd app-server --listen stdio://"']);
+  assert.equal(spec.options.windowsVerbatimArguments, true);
+  assert.equal(spec.options.cwd, homedir());
+  assert.equal(spec.options.env.NoDefaultCurrentDirectoryInExePath, '1');
+  assert.throws(() => processSpec('nope', [], 'win32', 'cmd.exe', () => null), /command not found/);
 });
 
 test('windows arguments with spaces are quoted and metacharacters are refused', () => {
@@ -44,4 +50,19 @@ test('missing command is detected by ENOENT or the cmd.exe exit code', () => {
   assert.equal(isMissingCommand({ code: 9009 }, 'linux'), false);
   assert.equal(isMissingCommand({ code: 1 }, 'win32'), false);
   assert.equal(isMissingCommand(null, 'win32'), false);
+});
+
+test('windows commands resolve to an absolute file from absolute PATH entries only', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'custos-'));
+  writeFileSync(join(dir, 'agy.CMD'), '');
+  const seen = new Set([join(dir, 'agy.CMD'), join('.', 'agy.CMD'), join('rel', 'agy.CMD')]);
+  const exists = (p) => seen.has(p);
+  assert.equal(resolveWindowsCommand('agy', { PATH: ['.', 'rel', '', dir].join(delimiter), PATHEXT: '.EXE;.CMD' }, exists), join(dir, 'agy.CMD'));
+  assert.equal(resolveWindowsCommand('agy', { PATH: ['.', 'rel'].join(delimiter), PATHEXT: '.CMD' }, exists), null);
+});
+
+test('child processes do not inherit custos variables', () => {
+  const env = childEnv({ PATH: '/bin', CUSTOS_INGEST_TOKEN: 'x', CUSTOS_INGEST_TOKEN_FILE: 'y', custos_url: 'z' }, 'win32');
+  assert.deepEqual(Object.keys(env).sort(), ['NoDefaultCurrentDirectoryInExePath', 'PATH']);
+  assert.equal(childEnv({ CUSTOS_URL: 'u', HOME: '/h' }, 'linux').CUSTOS_URL, undefined);
 });

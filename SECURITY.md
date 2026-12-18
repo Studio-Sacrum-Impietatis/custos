@@ -21,15 +21,16 @@
 - 오류문을 보낼 때 stderr를 빼고, 홈 폴더 경로를 `~`로 바꾼다.
 
 **PC → Cloudflare (전송 구간)**
-- HTTPS만 쓰고, Node `fetch`가 인증서를 검증한다. custos에는 검증을 끄는 옵션이 없다.
+- HTTPS만 쓰고, Node `fetch`가 인증서를 검증한다. custos에는 검증을 끄는 옵션이 없다. collector는 `CUSTOS_URL`이 `https://`가 아니면(localhost 개발용 `http://`만 예외) 보내지 않고, 주소 안의 사용자 이름·비밀번호를 거부하고, 리다이렉트를 따라가지 않는다(토큰이 다른 곳으로 가지 않게).
 - 중간에서 토큰을 가로채려면 PC가 믿는 인증서를 공격자가 갖고 있어야 한다. 회사 PC처럼 TLS 검사 프록시가 있는 곳(`NODE_EXTRA_CA_CERTS`, `HTTPS_PROXY`가 설정된 곳)에서는 프록시가 토큰을 볼 수 있으니 collector를 돌리지 않는다.
 
 **Cloudflare 안**
 - 토큰 비교는 상수 시간. 토큰이 비어 있으면 그 경로는 503으로 닫힌다.
 - `INGEST_TOKEN_SHA256`를 쓰면 Worker에는 해시만 저장된다. 토큰 원문은 만든 PC에만 있다.
-- 입력은 크기·스키마·숫자 범위를 검증하고, 문자열의 제어 문자·줄바꿈을 지운다. 쓰기 토큰을 가진 사람이 MCP 출력에 가짜 줄이나 지시문 같은 긴 글을 끼워 넣기 어렵게 하려는 것이다(문자열 길이 상한: 플랜 32자, 오류 200자).
+- 입력은 크기·스키마·숫자 범위를 검증하고, 문자열의 제어 문자·줄바꿈·보이지 않는 서식 문자(방향 바꾸기, 폭 없는 문자, 태그 문자)를 지우고 `|`(MCP 줄 출력의 칸 구분자)를 `/`로 바꾼다. `plan`·`model`·`models`는 글자·숫자·공백과 `._()+-:/,`만 남긴다. 쓰기 토큰을 가진 사람이 MCP 출력에 가짜 줄·가짜 칸이나 지시문 같은 긴 글을 끼워 넣기 어렵게 하려는 것이다(문자열 길이 상한: 플랜 32자, 모델 64자, 모델 목록 12개×48자, 오류 200자).
 - 대시보드는 모든 값을 HTML 이스케이프하고, CSP `default-src 'none'`, `frame-ancestors 'none'`, `no-referrer`, `nosniff`, `no-store`를 건다.
-- 대시보드 쿠키는 HMAC 값이다(키: `SESSION_KEY`, 없으면 읽기 토큰). `HttpOnly; Secure; SameSite=Strict`.
+- 대시보드 쿠키는 `<발급 시각>.<HMAC>`이다. HMAC 키는 `SESSION_KEY`(없으면 읽기 토큰), 메시지는 읽기 토큰 해시와 발급 시각. 서버가 30일을 넘긴 쿠키를 거부하고, 읽기 토큰을 바꾸면 기존 쿠키가 모두 끊긴다. `HttpOnly; Secure; SameSite=Strict`.
+- collector가 다른 도구를 실행할 때: Windows에서는 명령 이름을 `PATH`의 절대 경로 폴더에서 찾아 그 절대 경로로 부른다(`cmd.exe`가 현재 폴더를 먼저 찾는 것을 피함). 작업 폴더는 홈 폴더, `NoDefaultCurrentDirectoryInExePath=1`, 자식 프로세스 환경변수에서 `CUSTOS_*`를 뺀다.
 - 읽기 토큰도 `READ_TOKEN_SHA256`로 해시만 둘 수 있다. 이때 `SESSION_KEY`를 따로 두면 Worker에 토큰 원문이 하나도 없다.
 - Workers Logs와 Logpush를 켜지 않으면 Cloudflare에 요청 주소가 저장되지 않는다. 켜면 `?key=`와 `/mcp/<토큰>` 주소가 로그에 남는다.
 

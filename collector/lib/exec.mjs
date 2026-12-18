@@ -1,12 +1,44 @@
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { existsSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, join, isAbsolute } from 'node:path';
 
-// cmd.exe /s /c exits 1 (not 9009) for an unknown command on real Windows and its message is localized, so look the command up first
-export function onWindowsPath(command, env) {
-  if (/[\\/]/.test(command)) return existsSync(command);
+function isFile(p) {
+  try {
+    return statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// cmd.exe searches the current folder before PATH, and exits 1 (not 9009) with a localized message for an unknown command,
+// so resolve the command to an absolute file from absolute PATH entries before running it
+export function resolveWindowsCommand(command, env, exists = isFile) {
+  if (/[\\/]/.test(command)) return existsSync(command) ? command : null;
   const exts = ['', ...(env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)];
-  return (env.PATH || env.Path || '').split(delimiter).some((dir) => dir && exts.some((ext) => existsSync(join(dir, command + ext))));
+  for (const dir of (env.PATH || env.Path || '').split(delimiter)) {
+    if (!dir || !isAbsolute(dir)) continue;
+    for (const ext of exts) {
+      const p = join(dir, command + ext);
+      if (exists(p)) return p;
+    }
+  }
+  return null;
+}
+
+export function onWindowsPath(command, env) {
+  return resolveWindowsCommand(command, env) !== null;
+}
+
+export function childEnv(env = process.env, platform = process.platform) {
+  const out = {};
+  for (const [k, v] of Object.entries(env)) if (!/^CUSTOS_/i.test(k)) out[k] = v;
+  if (platform === 'win32') out.NoDefaultCurrentDirectoryInExePath = '1';
+  return out;
+}
+
+export function childOptions(platform = process.platform) {
+  return { cwd: homedir(), env: childEnv(process.env, platform) };
 }
 
 const SAFE_ARG = /^[A-Za-z0-9_\-.:\/\\=@+,]+$/;
@@ -17,10 +49,12 @@ export function quoteWinArg(a) {
   return SAFE_ARG.test(s) ? s : '"' + s + '"';
 }
 
-export function processSpec(command, args, platform = process.platform, comspec = process.env.ComSpec) {
-  if (platform !== 'win32') return { file: command, args, options: {} };
-  const line = [command, ...args].map(quoteWinArg).join(' ');
-  return { file: comspec || 'cmd.exe', args: ['/d', '/s', '/c', '"' + line + '"'], options: { windowsVerbatimArguments: true } };
+export function processSpec(command, args, platform = process.platform, comspec = process.env.ComSpec, resolve = (c) => resolveWindowsCommand(c, process.env)) {
+  if (platform !== 'win32') return { file: command, args, options: childOptions(platform) };
+  const file = resolve(command);
+  if (!file) throw new Error('command not found: ' + command);
+  const line = [file, ...args].map(quoteWinArg).join(' ');
+  return { file: comspec || 'cmd.exe', args: ['/d', '/s', '/c', '"' + line + '"'], options: { ...childOptions(platform), windowsVerbatimArguments: true } };
 }
 
 export function isMissingCommand(err, platform = process.platform) {

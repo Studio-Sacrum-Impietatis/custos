@@ -1,4 +1,4 @@
-import { MAX_SNAPSHOT_BYTES, validateSnapshot, summarize, formatLines, localDate, hourlyDownsample, historyRows, safeEqual, sha256Hex, sessionValue, dropGone } from './core.js';
+import { MAX_SNAPSHOT_BYTES, validateSnapshot, summarize, formatLines, localDate, hourlyDownsample, historyRows, safeEqual, sha256Hex, sessionValue, sessionOk, SESSION_MAX_AGE, dropGone } from './core.js';
 import { handleMcp } from './mcp.js';
 import { renderDashboard } from './dashboard.js';
 
@@ -108,11 +108,15 @@ function sessionKey(env) {
   return env.SESSION_KEY || env.READ_TOKEN || env.READ_TOKEN_SHA256;
 }
 
-async function readAuthorized(request, env, url) {
+async function readTokenId(env) {
+  return env.READ_TOKEN_SHA256 ? env.READ_TOKEN_SHA256.trim().toLowerCase() : sha256Hex(env.READ_TOKEN);
+}
+
+async function readAuthorized(request, env, url, nowSec) {
   if (!readConfigured(env)) return false;
   if ((await readTokenOk(bearer(request), env)) || (await readTokenOk(url.searchParams.get('key') || '', env))) return true;
   const c = cookie(request, COOKIE);
-  return c !== '' && safeEqual(c, await sessionValue(sessionKey(env)));
+  return c !== '' && sessionOk(c, sessionKey(env), await readTokenId(env), nowSec);
 }
 
 function mcpTools(env, nowSec, cfg) {
@@ -164,14 +168,14 @@ export default {
 
     if (path === '/' || path === '/api/latest') {
       if (request.method !== 'GET') return text('method not allowed', 405, { allow: 'GET' });
-      if (!(await readAuthorized(request, env, url))) {
+      if (!(await readAuthorized(request, env, url, nowSec))) {
         return text(readConfigured(env) ? 'unauthorized: open this page once with ?key=<read token>' : 'not configured', readConfigured(env) ? 401 : 503);
       }
       if (url.searchParams.has('key')) {
         const clean = url.origin + url.pathname;
         return new Response(null, {
           status: 303,
-          headers: { location: clean, 'set-cookie': COOKIE + '=' + (await sessionValue(sessionKey(env))) + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000', 'cache-control': 'no-store' },
+          headers: { location: clean, 'set-cookie': COOKIE + '=' + (await sessionValue(sessionKey(env), await readTokenId(env), nowSec)) + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + SESSION_MAX_AGE, 'cache-control': 'no-store' },
         });
       }
       const summary = summarize(await latestSnapshot(env, nowSec, cfg), nowSec, cfg.staleAfterSec);

@@ -16,7 +16,17 @@ function optEpoch(v) {
 }
 
 export function cleanText(v) {
-  return v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
+  return v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\p{Cf}+/gu, '').replace(/\|/g, '/');
+}
+
+export function labelText(v) {
+  return v.replace(/[^\p{L}\p{N} ._()+\-:\/,]+/gu, '').replace(/ {2,}/g, ' ').trim();
+}
+
+function optLabel(v, max) {
+  const s = optStr(v, max);
+  if (s === null) return null;
+  return labelText(s) || null;
 }
 
 function optStr(v, max) {
@@ -30,7 +40,7 @@ function optModels(v) {
   if (!Array.isArray(v) || v.length > MAX_MODELS) throw new Error('bad models');
   const out = v.map((m) => {
     if (typeof m !== 'string') throw new Error('bad models');
-    return cleanText(m.slice(0, 48)).trim();
+    return labelText(cleanText(m.slice(0, 48)));
   }).filter(Boolean);
   return out.length ? out : null;
 }
@@ -58,8 +68,8 @@ function normSource(s) {
   return {
     ok: s.ok,
     captured_at: optEpoch(s.captured_at),
-    plan: optStr(s.plan, 32),
-    model: optStr(s.model, 64),
+    plan: optLabel(s.plan, 32),
+    model: optLabel(s.model, 64),
     models: optModels(s.models),
     via: optStr(s.via, 32),
     error: optStr(s.error, 200),
@@ -185,10 +195,24 @@ export async function sha256Hex(s) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function sessionValue(readToken) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(readToken), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('custos-dashboard-session-v1')));
+export const SESSION_MAX_AGE = 2592000;
+
+async function hmac(key, message) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(message)));
   return btoa(String.fromCharCode(...sig)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export async function sessionValue(key, tokenId, issuedSec) {
+  return issuedSec + '.' + (await hmac(key, 'custos-dashboard-session-v2|' + tokenId + '|' + issuedSec));
+}
+
+export async function sessionOk(value, key, tokenId, nowSec) {
+  const m = /^(\d{1,12})\.([A-Za-z0-9_-]{43})$/.exec(value || '');
+  if (!m) return false;
+  const issued = Number(m[1]);
+  if (issued > nowSec + 300 || nowSec - issued > SESSION_MAX_AGE) return false;
+  return safeEqual(value, await sessionValue(key, tokenId, issued));
 }
 
 export function dropGone(snapshot, dropAfterSec) {
