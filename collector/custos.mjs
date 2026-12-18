@@ -44,6 +44,7 @@ export function cleanError(message, home = homedir()) {
 export async function collectAll(config) {
   const sources = {};
   const notes = [];
+  const alwaysShow = new Set(Array.isArray(config.always_show) ? config.always_show : []);
   for (const p of config.providers || []) {
     if (p.enabled === false) continue;
     const impl = PROVIDERS[p.type];
@@ -58,7 +59,8 @@ export async function collectAll(config) {
         continue;
       }
       for (const [k, src] of Object.entries(out.sources)) {
-        if (config.hide_unused !== false && isUnused(src)) {
+        if (src.ok && typeof p.plan === 'string' && p.plan) src.plan = p.plan;
+        if (config.hide_unused !== false && !alwaysShow.has(k) && isUnused(src)) {
           notes.push(k + ': hidden (no use in the current window)');
           continue;
         }
@@ -87,7 +89,7 @@ export function oneLine(snapshot) {
       continue;
     }
     const ws = (s.windows || []).map((w) => w.name + ' ' + Math.round(100 - w.used_pct) + '% left' + (w.resets_at ? ' (reset ' + fmtTime(w.resets_at) + ')' : ''));
-    parts.push(name + (s.plan ? '[' + s.plan + ']' : '') + ' ' + (ws.join(', ') || 'no windows') + ' @' + fmtTime(s.captured_at));
+    parts.push(name + (s.plan ? '[' + s.plan + ']' : '') + (s.model ? '{' + s.model + '}' : '') + ' ' + (ws.join(', ') || 'no windows') + ' @' + fmtTime(s.captured_at));
   }
   return parts.join(' | ') || 'no sources';
 }

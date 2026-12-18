@@ -105,7 +105,7 @@ npx wrangler deploy
 
 ## 다른 AI 도구 붙이기
 
-`collector/providers/`에 파일 하나를 추가하고 `custos.mjs`의 `PROVIDERS`에 등록한다. 어댑터는 `collect(options)`에서 `{ sources: { <key>: { ok, captured_at, plan, via, windows: [{ name, used_pct, resets_at, window_mins }] } } }`를 돌려주면 된다. 코드를 고치기 싫으면 `command` 어댑터로 같은 JSON을 출력하는 명령을 연결한다. 자세한 형식은 [docs/PROVIDERS.md](docs/PROVIDERS.md).
+`collector/providers/`에 파일 하나를 추가하고 `custos.mjs`의 `PROVIDERS`에 등록한다. 어댑터는 `collect(options)`에서 `{ sources: { <key>: { ok, captured_at, plan, model, models, via, windows: [{ name, used_pct, resets_at, window_mins }] } } }`(`model`, `models`는 선택)를 돌려주면 된다. 코드를 고치기 싫으면 `command` 어댑터로 같은 JSON을 출력하는 명령을 연결한다. 자세한 형식은 [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
 ## 개발
 

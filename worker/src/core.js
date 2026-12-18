@@ -3,6 +3,7 @@ export const MAX_SNAPSHOT_BYTES = 16384;
 const SOURCE_KEY = /^[a-z0-9][a-z0-9_-]{0,23}$/;
 const MAX_SOURCES = 12;
 const MAX_WINDOWS = 6;
+const MAX_MODELS = 12;
 
 function isNum(v) {
   return typeof v === 'number' && Number.isFinite(v);
@@ -22,6 +23,16 @@ function optStr(v, max) {
   if (v === undefined || v === null) return null;
   if (typeof v !== 'string') throw new Error('bad string');
   return cleanText(v.slice(0, max));
+}
+
+function optModels(v) {
+  if (v === undefined || v === null) return null;
+  if (!Array.isArray(v) || v.length > MAX_MODELS) throw new Error('bad models');
+  const out = v.map((m) => {
+    if (typeof m !== 'string') throw new Error('bad models');
+    return cleanText(m.slice(0, 48)).trim();
+  }).filter(Boolean);
+  return out.length ? out : null;
 }
 
 function normWindow(w) {
@@ -48,6 +59,8 @@ function normSource(s) {
     ok: s.ok,
     captured_at: optEpoch(s.captured_at),
     plan: optStr(s.plan, 32),
+    model: optStr(s.model, 64),
+    models: optModels(s.models),
     via: optStr(s.via, 32),
     error: optStr(s.error, 200),
     windows: windows.map(normWindow),
@@ -96,6 +109,8 @@ export function summarize(snapshot, nowSec, staleAfterSec) {
       source: name,
       ok: s.ok,
       plan: s.plan,
+      model: s.model ?? null,
+      models: s.models ?? null,
       via: s.via,
       error: s.error,
       measured_at: measured,
@@ -126,7 +141,9 @@ export function formatLines(summary, offsetMin) {
       const reset = w.resets_at === null ? '-' : localTime(w.resets_at, offsetMin);
       const note = w.reset_passed ? ' (window reset since measurement)' : '';
       const plan = s.plan ? ' [' + s.plan + ']' : '';
-      lines.push(when + ' | ' + s.source + ' ' + w.name + plan + ' | used ' + w.used_pct + '% | left ' + w.left_pct + '% | resets ' + reset + note + (s.stale ? ' | stale' : ''));
+      const model = s.model ? ' | last model ' + s.model : '';
+      const models = s.models ? ' | models ' + s.models.join(', ') : '';
+      lines.push(when + ' | ' + s.source + ' ' + w.name + plan + ' | used ' + w.used_pct + '% | left ' + w.left_pct + '% | resets ' + reset + note + model + models + (s.stale ? ' | stale' : ''));
     }
   }
   return lines;

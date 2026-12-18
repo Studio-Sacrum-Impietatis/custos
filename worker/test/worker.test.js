@@ -216,3 +216,23 @@ test('read token can be stored as a SHA-256 hash with a separate cookie key', as
   assert.equal((await worker.fetch(req('/mcp/read-secret', { method: 'POST', body }), e)).status, 200);
   assert.equal((await worker.fetch(req('/mcp/wrong', { method: 'POST', body }), e)).status, 401);
 });
+
+test('model fields are validated, summarized and shown', () => {
+  const n = now();
+  const base = { v: 1, ts: n, sources: { 'agy-3p': { ok: true, captured_at: n, plan: 'Pro', model: 'Opus\u0007', models: ['Claude Opus 5.5', ' ', 'Claude Sonnet 5.5'], windows: [{ name: 'weekly', used_pct: 0, resets_at: null }] } } };
+  const r = validateSnapshot(base, n);
+  assert.equal(r.ok, true);
+  assert.equal(r.value.sources['agy-3p'].model, 'Opus ');
+  assert.deepEqual(r.value.sources['agy-3p'].models, ['Claude Opus 5.5', 'Claude Sonnet 5.5']);
+  assert.equal(validateSnapshot({ ...base, sources: { a: { ok: true, models: 'x' } } }, n).ok, false);
+  assert.equal(validateSnapshot({ ...base, sources: { a: { ok: true, models: new Array(13).fill('m') } } }, n).ok, false);
+  const sum = summarize(r.value, n, 1800);
+  assert.deepEqual(sum.sources[0].models, ['Claude Opus 5.5', 'Claude Sonnet 5.5']);
+  assert.match(formatLines(sum, 0)[0], /last model Opus {2}\| models Claude Opus 5\.5, Claude Sonnet 5\.5/);
+  const html = renderDashboard({ received_at: n, sources: [{ ...sum.sources[0], models: ['<b>x</b>'] }] }, { offsetMin: 0, warnLeftPct: 30, title: 't', refreshSec: 300 });
+  assert.match(html, /shared by &lt;b&gt;x&lt;\/b&gt;/);
+  assert.match(html, /last model Opus/);
+  const old = summarize(validateSnapshot(snap(n, 1), n).value, n, 1800);
+  assert.equal(old.sources[0].model, null);
+  assert.equal(old.sources[0].models, null);
+});

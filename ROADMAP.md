@@ -7,9 +7,10 @@
 - [x] Windows PC에서 collector → Worker → 대시보드·MCP 끝까지 실제 시험
 - [x] 보안 점검 반영: 해시 저장 쓰기 토큰, HMAC 쿠키, 경로 토큰 끄기 옵션, 입력 제어 문자 제거, 오류문 경로 가리기, 토큰 파일
 - [x] 안 쓰는 AI 숨기기(collector `hide_unused`, Worker `DROP_AFTER_MINUTES`)
+- [x] 요금제 라벨(`plan` 옵션), 마지막에 쓴 모델(Claude·Codex), 한도를 같이 쓰는 모델(agy), 늘 보이기(`always_show`)
 
 ## 다음
-- [ ] codex `app-server` 모드 실제 시험(실시간 값). 시험 전까지 실험 표시
+- [ ] codex `app-server` 모드 실제 시험(실시간 값). 시험 전까지 실험 표시. 통과하면 `rateLimitsByLimitId`로 한도가 여러 개인 계정의 모델별 한도를 나눠 보이기
 - [ ] grok 어댑터: 실제 `grok usage --json` 출력으로 파서 확정
 - [ ] macOS·Linux에서 collector 시험, launchd 예시
 - [ ] 경고 알림(남은 %가 기준 아래로 내려가면 웹후크 한 번)
@@ -21,3 +22,4 @@
 ## 하지 않을 것
 - 비공식 사용량 API 호출, 계정 토큰 읽기
 - 프롬프트·코드·대화 내용 수집
+- 도구별 사용 가능 모델 전체 목록(자주 바뀌지 않고 각 도구의 모델 선택 창에 있다. Claude는 공식 경로가 없다)

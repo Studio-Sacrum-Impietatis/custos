@@ -7,7 +7,8 @@ export function parseClaudeSnapshot(text) {
   const windows = [];
   if (s.five_hour && typeof s.five_hour.used_percentage === 'number') windows.push({ name: '5h', used_pct: s.five_hour.used_percentage, resets_at: s.five_hour.resets_at ?? null, window_mins: 300 });
   if (s.seven_day && typeof s.seven_day.used_percentage === 'number') windows.push({ name: 'weekly', used_pct: s.seven_day.used_percentage, resets_at: s.seven_day.resets_at ?? null, window_mins: 10080 });
-  return { ok: true, captured_at: typeof s.captured_at === 'number' ? s.captured_at : null, plan: 'subscription', via: 'statusline', windows };
+  const model = typeof s.model === 'string' && s.model ? s.model : null;
+  return { ok: true, captured_at: typeof s.captured_at === 'number' ? s.captured_at : null, plan: 'subscription', model, via: 'statusline', windows };
 }
 
 export default {
