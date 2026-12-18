@@ -94,11 +94,25 @@ async function ingest(request, env, nowSec, cfg) {
   return json({ ok: true, stored: day, count: arr.length });
 }
 
+function readConfigured(env) {
+  return Boolean(env.READ_TOKEN || env.READ_TOKEN_SHA256);
+}
+
+async function readTokenOk(presented, env) {
+  if (!presented) return false;
+  if (env.READ_TOKEN_SHA256) return safeEqual(await sha256Hex(presented), env.READ_TOKEN_SHA256.trim().toLowerCase());
+  return safeEqual(presented, env.READ_TOKEN || '');
+}
+
+function sessionKey(env) {
+  return env.SESSION_KEY || env.READ_TOKEN || env.READ_TOKEN_SHA256;
+}
+
 async function readAuthorized(request, env, url) {
-  if (!env.READ_TOKEN) return false;
-  if (safeEqual(bearer(request), env.READ_TOKEN) || safeEqual(url.searchParams.get('key') || '', env.READ_TOKEN)) return true;
+  if (!readConfigured(env)) return false;
+  if ((await readTokenOk(bearer(request), env)) || (await readTokenOk(url.searchParams.get('key') || '', env))) return true;
   const c = cookie(request, COOKIE);
-  return c !== '' && safeEqual(c, await sessionValue(env.READ_TOKEN));
+  return c !== '' && safeEqual(c, await sessionValue(sessionKey(env)));
 }
 
 function mcpTools(env, nowSec, cfg) {
@@ -134,8 +148,8 @@ export default {
     if (path === '/mcp' || path.startsWith('/mcp/')) {
       let pathToken = '';
       try { pathToken = path.length > 5 ? decodeURIComponent(path.slice(5)) : ''; } catch { pathToken = ''; }
-      const ok = env.READ_TOKEN && ((cfg.allowPathToken && safeEqual(pathToken, env.READ_TOKEN)) || safeEqual(bearer(request), env.READ_TOKEN));
-      if (!ok) return text(env.READ_TOKEN ? 'unauthorized' : 'not configured', env.READ_TOKEN ? 401 : 503);
+      const ok = readConfigured(env) && ((cfg.allowPathToken && (await readTokenOk(pathToken, env))) || (await readTokenOk(bearer(request), env)));
+      if (!ok) return text(readConfigured(env) ? 'unauthorized' : 'not configured', readConfigured(env) ? 401 : 503);
       if (request.method !== 'POST') return text('method not allowed', 405, { allow: 'POST' });
       let msg;
       try {
@@ -151,13 +165,13 @@ export default {
     if (path === '/' || path === '/api/latest') {
       if (request.method !== 'GET') return text('method not allowed', 405, { allow: 'GET' });
       if (!(await readAuthorized(request, env, url))) {
-        return text(env.READ_TOKEN ? 'unauthorized: open this page once with ?key=<read token>' : 'not configured', env.READ_TOKEN ? 401 : 503);
+        return text(readConfigured(env) ? 'unauthorized: open this page once with ?key=<read token>' : 'not configured', readConfigured(env) ? 401 : 503);
       }
       if (url.searchParams.has('key')) {
         const clean = url.origin + url.pathname;
         return new Response(null, {
           status: 303,
-          headers: { location: clean, 'set-cookie': COOKIE + '=' + (await sessionValue(env.READ_TOKEN)) + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000', 'cache-control': 'no-store' },
+          headers: { location: clean, 'set-cookie': COOKIE + '=' + (await sessionValue(sessionKey(env))) + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000', 'cache-control': 'no-store' },
         });
       }
       const summary = summarize(await latestSnapshot(env, nowSec, cfg), nowSec, cfg.staleAfterSec);

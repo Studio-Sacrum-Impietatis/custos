@@ -75,7 +75,7 @@ custos는 두 부분이다. 사용자 PC에서 도는 **collector**가 AI 도구
 | `POST /mcp`, `POST /mcp/<READ_TOKEN>` | Bearer 또는 경로 토큰(`ALLOW_PATH_TOKEN=false`면 Bearer만) | MCP JSON-RPC |
 | `GET /health` | 없음 | `ok` |
 
-**대시보드 로그인**: `?key=<READ_TOKEN>`으로 한 번 열면 서버가 쿠키를 심고 `?key=` 없는 주소로 303을 보낸다. 쿠키 값은 읽기 토큰 원문이 아니라 토큰으로 만든 HMAC-SHA256 값이다. 쿠키가 새도 토큰 원문은 드러나지 않고, `READ_TOKEN`을 바꾸면 모든 쿠키가 무효가 된다. 쿠키 속성 `HttpOnly; Secure; SameSite=Strict; Max-Age=30일`.
+**대시보드 로그인**: `?key=<READ_TOKEN>`으로 한 번 열면 서버가 쿠키를 심고 `?key=` 없는 주소로 303을 보낸다. 쿠키 값은 읽기 토큰 원문이 아니라 HMAC-SHA256 값이다(키: `SESSION_KEY`, 없으면 읽기 토큰). 쿠키가 새도 토큰 원문은 드러나지 않고, 키를 바꾸면 모든 쿠키가 무효가 된다. 읽기 토큰은 `READ_TOKEN_SHA256`로 해시만 둘 수도 있다. 쿠키 속성 `HttpOnly; Secure; SameSite=Strict; Max-Age=30일`.
 
 **MCP**: Streamable HTTP에서 JSON 응답만 쓴다(세션 ID·SSE 없음, 배치 요청 400). `initialize`(2025-11-25, 2025-06-18, 2025-03-26), `ping`, `tools/list`, `tools/call`. 도구 두 개, 모두 읽기 전용:
 - `get_usage`: 소스·창마다 한 줄(`시각 | 소스 창 [플랜] | used % | left % | resets 시각 | stale`)과 같은 내용의 구조화 데이터.
@@ -89,7 +89,7 @@ custos는 두 부분이다. 사용자 PC에서 도는 **collector**가 AI 도구
 | PC 토큰 파일 또는 환경변수 | `INGEST_TOKEN` | 사용자가 지울 때까지 |
 | 전송 중 | 스냅숏 JSON(사용률 %, 리셋·측정 시각, 플랜 이름, `via`, 짧은 오류문) | HTTPS |
 | Cloudflare KV | 위 스냅숏 | `RETENTION_DAYS` 뒤 자동 삭제 |
-| Cloudflare Worker 시크릿 | `INGEST_TOKEN` 또는 해시, `READ_TOKEN` | 바꿀 때까지 |
+| Cloudflare Worker 시크릿 | `INGEST_TOKEN` 또는 해시, `READ_TOKEN` 또는 해시, `SESSION_KEY` | 바꿀 때까지 |
 | Cloudflare 로그 | 기본으로 남기지 않음(Workers Logs·Logpush를 켜지 않으면 요청 주소가 저장되지 않는다) | — |
 | 브라우저 | 세션 쿠키(HMAC 값), `?key=`로 처음 연 주소는 방문 기록 | 30일 / 사용자가 지울 때까지 |
 
