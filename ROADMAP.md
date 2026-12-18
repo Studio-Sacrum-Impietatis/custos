@@ -12,7 +12,7 @@
 - [ ] macOS·Linux에서 collector 시험, launchd 예시
 - [ ] 경고 알림(남은 %가 기준 아래로 내려가면 웹후크 한 번)
 - [ ] 대시보드에 최근 7일 작은 추세선(스크립트 없이 SVG)
-- [ ] CI(테스트 실행)와 release-please
+- [ ] release-please
 
 ## 하지 않을 것
 - 비공식 사용량 API 호출, 계정 토큰 읽기

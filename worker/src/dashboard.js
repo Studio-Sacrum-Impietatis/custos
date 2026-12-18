@@ -30,7 +30,7 @@ export function renderDashboard(summary, opts) {
     if (!s.ok) return '<section class="card">' + head + meta + '<p class="err">' + escapeHtml(s.error || 'unavailable') + '</p></section>';
     const rows = s.windows.map((w) => {
       const lv = w.reset_passed ? 'muted' : level(w.left_pct, warnLeftPct);
-      const width = Math.min(100, Math.max(0, w.used_pct));
+      const width = Math.min(100, Math.max(0, w.left_pct));
       const reset = w.resets_at === null ? '' : 'resets ' + escapeHtml(localTime(w.resets_at, offsetMin)) + (w.reset_passed ? ' (passed)' : '');
       return '<div class="row"><div class="label">' + escapeHtml(w.name) + '</div><div class="bar ' + lv + '"><span style="width:' + width + '%"></span></div><div class="num">' + escapeHtml(w.left_pct) + '% left</div><div class="reset">' + reset + '</div></div>';
     }).join('');
