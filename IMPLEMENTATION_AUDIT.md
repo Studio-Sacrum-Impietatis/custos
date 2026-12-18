@@ -3,7 +3,7 @@
 ## 2026-12-18 (0.1 첫 판)
 
 ### 확인한 것
-- 테스트: `worker` 14개, `collector` 14개 통과(Node 22, Linux). 파서 테스트는 실제 도구 출력 형식을 그대로 옮긴 예로 했다(계정 정보 제거).
+- 테스트: `worker` 14개, `collector` 14개 통과(Node 22·26 LTS, Linux). 파서 테스트는 실제 도구 출력 형식을 그대로 옮긴 예로 했다(계정 정보 제거).
 - 데이터 출처, Windows 11에서 실제 확인:
   - Claude Code 2.1.352 statusLine 입력에 `rate_limits.seven_day`가 왔다. `five_hour`는 그때 오지 않았다(문서상 창별로 없을 수 있음).
   - Codex CLI 0.179.0 세션 로그 `token_count` 이벤트의 `rate_limits`. 무료 플랜은 `primary` 30일(43200분) 창 하나, `secondary` 없음.

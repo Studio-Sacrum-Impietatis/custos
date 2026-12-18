@@ -40,7 +40,7 @@ claude[subscription] weekly 64% left (reset 01-08 12:00) @01-05 10:12 | codex[pl
 
 ### 1. collector (사용자 PC)
 
-Node 20 이상이 필요하다.
+Node 24 이상이 필요하다. 최신 LTS(26)를 권장한다.
 
 ```
 git clone https://github.com/Studio-Sacrum-Impietatis/custos
