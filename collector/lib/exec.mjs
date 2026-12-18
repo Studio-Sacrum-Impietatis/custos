@@ -1,9 +1,36 @@
 import { execFile } from 'node:child_process';
 
+const SAFE_ARG = /^[A-Za-z0-9_\-.:\/\\=@+,]+$/;
+
+export function quoteWinArg(a) {
+  const s = String(a);
+  if (/["%!\r\n^&|<>]/.test(s)) throw new Error('unsupported character in command argument: ' + s);
+  return SAFE_ARG.test(s) ? s : '"' + s + '"';
+}
+
+export function processSpec(command, args, platform = process.platform, comspec = process.env.ComSpec) {
+  if (platform !== 'win32') return { file: command, args, options: {} };
+  const line = [command, ...args].map(quoteWinArg).join(' ');
+  return { file: comspec || 'cmd.exe', args: ['/d', '/s', '/c', '"' + line + '"'], options: { windowsVerbatimArguments: true } };
+}
+
+export function isMissingCommand(err, platform = process.platform) {
+  if (!err) return false;
+  if (err.code === 'ENOENT') return true;
+  return platform === 'win32' && err.code === 9009;
+}
+
 export function run(command, args, timeoutMs) {
   return new Promise((resolve) => {
-    execFile(command, args, { timeout: timeoutMs, windowsHide: true, shell: process.platform === 'win32', maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err && (err.code === 'ENOENT' || (process.platform === 'win32' && /is not recognized as an internal or external command/i.test(String(stderr))))) {
+    let spec;
+    try {
+      spec = processSpec(command, args);
+    } catch (e) {
+      resolve({ ok: false, missing: false, stdout: '', stderr: '', error: e.message });
+      return;
+    }
+    execFile(spec.file, spec.args, { ...spec.options, timeout: timeoutMs, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (isMissingCommand(err)) {
         resolve({ ok: false, missing: true, stdout: String(stdout || ''), stderr: String(stderr || ''), error: 'command not found: ' + command });
         return;
       }

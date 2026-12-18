@@ -2,7 +2,7 @@ import { readdir, stat, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
-import { epochFromIso, windowName } from '../lib/exec.mjs';
+import { epochFromIso, windowName, processSpec } from '../lib/exec.mjs';
 
 async function newestJsonl(dir) {
   let best = null;
@@ -63,7 +63,9 @@ export function parseAppServerResult(result, nowSec) {
 
 function appServerRead(command, args, timeoutMs) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { shell: process.platform === 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    let spec;
+    try { spec = processSpec(command, args); } catch (e) { reject(e); return; }
+    const child = spawn(spec.file, spec.args, { ...spec.options, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     let buf = '';
     let err = '';
     let done = false;
@@ -77,6 +79,7 @@ function appServerRead(command, args, timeoutMs) {
     };
     const timer = setTimeout(() => finish(reject, new Error('app-server timed out; stderr: ' + err.slice(0, 300))), timeoutMs);
     child.on('error', (e) => finish(reject, e));
+    child.on('exit', (code) => finish(reject, new Error('app-server exited with code ' + code + '; stderr: ' + err.slice(0, 300))));
     child.stderr.on('data', (d) => { err += d; });
     child.stdout.on('data', (d) => {
       buf += d;

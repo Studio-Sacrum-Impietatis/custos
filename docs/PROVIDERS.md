@@ -67,4 +67,4 @@ collector는 `custos.config.json`의 `providers` 배열을 위에서부터 실�
 
 ## 새 어댑터 만들기
 
-`providers/<name>.mjs`에서 `{ type, collect(options) }`를 default export하고 `custos.mjs`의 `PROVIDERS`에 넣는다. `collect`는 위 형식의 `{ sources }`를 돌려주거나, 도구가 없으면 `{ skip: true, reason }`을 돌려준다. 파싱은 순수 함수로 따로 export하고 `test/`에 실제 출력 예로 테스트를 붙인다.
+`providers/<name>.mjs`에서 `{ type, collect(options) }`를 default export하고 `custos.mjs`의 `PROVIDERS`에 넣는다. `collect`는 위 형식의 `{ sources }`를 돌려주거나, 도구가 없으면 `{ skip: true, reason }`을 돌려준다. 파싱은 순수 함수로 따로 export하고 `test/`에 실제 출력 예로 테스트를 붙인다. 외부 명령은 `lib/exec.mjs`의 `run`으로 부른다(Windows의 `.cmd` 실행 파일과 설치 여부 판단을 처리한다).
