@@ -27,6 +27,8 @@
 | `INGEST_TOKEN` | collector → `POST /ingest` (`Authorization: Bearer`) |
 | `INGEST_TOKEN_SHA256` | `INGEST_TOKEN` 대신 쓰는 토큰의 SHA-256(16진수). 있으면 이것을 쓴다. 토큰 원문을 Worker에 두지 않는 방법([SECURITY.md](../SECURITY.md)) |
 | `READ_TOKEN` | 대시보드(`?key=`로 한 번, 그 뒤 HMAC 쿠키), `GET /api/latest`, `/mcp/<READ_TOKEN>` 또는 `Authorization: Bearer` |
+| `READ_TOKEN_SHA256` | `READ_TOKEN` 대신 쓰는 읽기 토큰의 SHA-256(16진수). 있으면 이것을 쓴다 |
+| `SESSION_KEY` | 대시보드 쿠키 HMAC 키. 없으면 읽기 토큰(또는 그 해시)을 키로 쓴다. 따로 두면 Cloudflare 안에서만 만들고 아무도 몰라도 된다 |
 
 ## 무료 한도
 

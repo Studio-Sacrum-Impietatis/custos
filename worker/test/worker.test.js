@@ -202,3 +202,17 @@ test('sources the collector stopped sending drop out of the latest view', async 
   const j = await (await worker.fetch(req('/api/latest', { headers: { authorization: 'Bearer read-secret' } }), e)).json();
   assert.deepEqual(j.sources.map((s) => s.source), ['claude']);
 });
+
+test('read token can be stored as a SHA-256 hash with a separate cookie key', async () => {
+  const e = env({ READ_TOKEN: '', READ_TOKEN_SHA256: await sha256Hex('read-secret'), SESSION_KEY: 'cookie-key' });
+  await worker.fetch(req('/ingest', { method: 'POST', headers: { authorization: 'Bearer in-secret' }, body: JSON.stringify(snap(now(), 40)) }), e);
+  assert.equal((await worker.fetch(req('/api/latest', { headers: { authorization: 'Bearer read-secret' } }), e)).status, 200);
+  assert.equal((await worker.fetch(req('/api/latest', { headers: { authorization: 'Bearer nope' } }), e)).status, 401);
+  const r = await worker.fetch(req('/?key=read-secret'), e);
+  assert.equal(r.status, 303);
+  assert.equal(r.headers.get('set-cookie').split(';')[0], 'custos_read=' + (await sessionValue('cookie-key')));
+  assert.equal((await worker.fetch(req('/', { headers: { cookie: 'custos_read=' + (await sessionValue('cookie-key')) } }), e)).status, 200);
+  const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  assert.equal((await worker.fetch(req('/mcp/read-secret', { method: 'POST', body }), e)).status, 200);
+  assert.equal((await worker.fetch(req('/mcp/wrong', { method: 'POST', body }), e)).status, 401);
+});

@@ -29,7 +29,8 @@
 - `INGEST_TOKEN_SHA256`를 쓰면 Worker에는 해시만 저장된다. 토큰 원문은 만든 PC에만 있다.
 - 입력은 크기·스키마·숫자 범위를 검증하고, 문자열의 제어 문자·줄바꿈을 지운다. 쓰기 토큰을 가진 사람이 MCP 출력에 가짜 줄이나 지시문 같은 긴 글을 끼워 넣기 어렵게 하려는 것이다(문자열 길이 상한: 플랜 32자, 오류 200자).
 - 대시보드는 모든 값을 HTML 이스케이프하고, CSP `default-src 'none'`, `frame-ancestors 'none'`, `no-referrer`, `nosniff`, `no-store`를 건다.
-- 대시보드 쿠키는 읽기 토큰의 HMAC 값이다. `HttpOnly; Secure; SameSite=Strict`.
+- 대시보드 쿠키는 HMAC 값이다(키: `SESSION_KEY`, 없으면 읽기 토큰). `HttpOnly; Secure; SameSite=Strict`.
+- 읽기 토큰도 `READ_TOKEN_SHA256`로 해시만 둘 수 있다. 이때 `SESSION_KEY`를 따로 두면 Worker에 토큰 원문이 하나도 없다.
 - Workers Logs와 Logpush를 켜지 않으면 Cloudflare에 요청 주소가 저장되지 않는다. 켜면 `?key=`와 `/mcp/<토큰>` 주소가 로그에 남는다.
 
 **읽는 쪽**
@@ -45,7 +46,7 @@
    wrangler secret put INGEST_TOKEN_SHA256   (위에서 나온 해시를 붙임)
    wrangler secret delete INGEST_TOKEN       (원문 시크릿을 쓰던 경우)
    ```
-   collector에는 `CUSTOS_INGEST_TOKEN_FILE=<토큰 파일 경로>`만 준다.
+   collector에는 `CUSTOS_INGEST_TOKEN_FILE=<토큰 파일 경로>`만 준다. 읽기 토큰도 같은 방법으로 `READ_TOKEN_SHA256`에 해시만 넣고, `SESSION_KEY`는 아무 긴 임의 값으로 따로 넣는다.
 3. **토큰을 사용자 전역 환경변수에 두지 않는 것을 권한다.** 전역 환경변수는 그 뒤에 뜨는 모든 프로그램(다른 AI 에이전트, npm 패키지 설치 스크립트 포함)이 물려받아 읽을 수 있다. 토큰 파일은 본인만 읽게 권한을 좁힌다(Windows: 사용자 폴더 안, macOS·Linux: `chmod 600`).
 4. **MCP는 가능하면 Bearer 헤더로 연결하고 `ALLOW_PATH_TOKEN=false`.** 경로 토큰(`/mcp/<토큰>`)은 헤더를 못 넣는 MCP 클라이언트를 위한 것이다. 쓴다면 그 주소를 비밀번호처럼 다룬다.
 5. **`?key=` 주소는 처음 한 번만 쓴다.** 그 뒤에는 쿠키로 들어간다. 공용 PC에서는 쓰지 않는다.
