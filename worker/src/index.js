@@ -176,7 +176,7 @@ export default {
       }
       const summary = summarize(await latestSnapshot(env, nowSec, cfg), nowSec, cfg.staleAfterSec);
       if (path === '/api/latest') return json({ tz_offset_minutes: cfg.offsetMin, ...summary });
-      const html = renderDashboard(summary, { offsetMin: cfg.offsetMin, warnLeftPct: cfg.warnLeftPct, title: cfg.title, refreshSec: 300 });
+      const html = renderDashboard(summary, { offsetMin: cfg.offsetMin, warnLeftPct: cfg.warnLeftPct, title: cfg.title, refreshSec: 300, nowSec });
       return new Response(html, {
         headers: {
           'content-type': 'text/html; charset=utf-8',
