@@ -1,6 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { processSpec, quoteWinArg, isMissingCommand } from '../lib/exec.mjs';
+import { processSpec, quoteWinArg, isMissingCommand, onWindowsPath, run } from '../lib/exec.mjs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+test('onWindowsPath finds commands through PATH and PATHEXT', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'custos-'));
+  writeFileSync(join(dir, 'tool.CMD'), '');
+  const env = { PATH: dir, PATHEXT: '.EXE;.CMD' };
+  assert.equal(onWindowsPath('tool', env), true);
+  assert.equal(onWindowsPath('nope', env), false);
+  assert.equal(onWindowsPath(join(dir, 'tool.CMD'), env), true);
+});
+
+test('a command that does not exist is reported as missing on every platform', async () => {
+  const r = await run('custos-no-such-command-xyz', ['usage', '--json'], 10000);
+  assert.equal(r.ok, false);
+  assert.equal(r.missing, true);
+});
 
 test('non-windows runs the command directly', () => {
   assert.deepEqual(processSpec('agy', ['usage', '--json'], 'linux'), { file: 'agy', args: ['usage', '--json'], options: {} });

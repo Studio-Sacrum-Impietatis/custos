@@ -1,4 +1,13 @@
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
+
+// cmd.exe /s /c exits 1 (not 9009) for an unknown command on real Windows and its message is localized, so look the command up first
+export function onWindowsPath(command, env) {
+  if (/[\\/]/.test(command)) return existsSync(command);
+  const exts = ['', ...(env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)];
+  return (env.PATH || env.Path || '').split(delimiter).some((dir) => dir && exts.some((ext) => existsSync(join(dir, command + ext))));
+}
 
 const SAFE_ARG = /^[A-Za-z0-9_\-.:\/\\=@+,]+$/;
 
@@ -22,6 +31,10 @@ export function isMissingCommand(err, platform = process.platform) {
 
 export function run(command, args, timeoutMs) {
   return new Promise((resolve) => {
+    if (process.platform === 'win32' && !onWindowsPath(command, process.env)) {
+      resolve({ ok: false, missing: true, stdout: '', stderr: '', error: 'command not found: ' + command });
+      return;
+    }
     let spec;
     try {
       spec = processSpec(command, args);

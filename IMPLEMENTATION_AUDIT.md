@@ -14,7 +14,7 @@
 
 ### 고친 것
 - Windows에서 `shell: true`에 인자 배열을 넘기면 Node가 실행마다 DEP0190 경고를 냈다. 이제 `cmd.exe /d /s /c`를 직접 부르고 인자는 따옴표로 감싼다. `" % ! ^ & | < >`와 줄바꿈이 든 인자는 거부한다.
-- 한국어 Windows에서는 "명령을 찾을 수 없음" 메시지가 영어가 아니라서 설치 안 된 grok이 매번 `n/a`로 찍혔다. 이제 메시지 대신 cmd.exe 종료 코드 9009로 판단해 건너뛴다.
+- 한국어 Windows에서는 "명령을 찾을 수 없음" 메시지가 영어가 아니라서 설치 안 된 grok이 매번 `n/a`로 찍혔다. 처음에는 cmd.exe 종료 코드 9009로 판단하게 했지만, 한국어 Windows 11 실기에서 `cmd.exe /d /s /c "grok usage --json"`의 종료 코드는 1이었다. 그래서 실행 전에 `PATH`·`PATHEXT`로 명령 파일을 찾아 없으면 건너뛰게 바꿨다(9009 판단은 남겨 둠). 실기 `--dry-run`에서 `note: grok: skipped (command not found: grok)` 확인.
 - codex `app-server`가 응답 전에 끝나면 30초를 기다리지 않고 종료 코드와 stderr로 바로 실패를 알린다.
 
 ### 아직 확인하지 않은 것

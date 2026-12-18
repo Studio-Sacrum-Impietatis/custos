@@ -34,7 +34,7 @@ custos는 두 부분이다. 사용자 PC에서 도는 **collector**가 AI 도구
 
 1. 설정 읽기: `--config`, `CUSTOS_CONFIG`, `collector/custos.config.json` 순. 없으면 기본(`claude`, `codex`, `agy`, `grok`).
 2. 어댑터를 위에서부터 하나씩 실행(각각 시간 제한, 기본 30초).
-   - 명령이 설치돼 있지 않으면 건너뛴다. 판단: `ENOENT`, Windows는 `cmd.exe` 종료 코드 9009(언어와 무관).
+   - 명령이 설치돼 있지 않으면 건너뛴다. 판단: `ENOENT`, Windows는 실행 전에 `PATH`·`PATHEXT`에서 명령 파일을 찾는다(`onWindowsPath`). 실제 Windows 11에서 `cmd.exe /d /s /c`는 없는 명령에 9009가 아니라 1을 돌려주고 메시지는 언어마다 달라서, 실행 결과로는 구별할 수 없다.
    - Windows에서 명령은 `cmd.exe /d /s /c "<명령>"`으로 직접 부른다(`.cmd` 실행 파일 때문). 인자에 `" % ! ^ & | < >`나 줄바꿈이 있으면 실행하지 않는다.
 3. 걸러내기:
    - **안 쓰는 AI 숨기기**(`hide_unused`, 기본 켬): 모든 창이 사용률 0%이고 리셋 시각도 없는 소스는 보내지 않는다. 지금 창에서 한 번도 안 쓴 도구라는 뜻이다. 한 번이라도 쓰면 리셋 시각이 생겨 다시 나타난다.
