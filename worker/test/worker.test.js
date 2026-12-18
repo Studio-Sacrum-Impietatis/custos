@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import worker from '../src/index.js';
 import { validateSnapshot, summarize, formatLines, safeEqual, localDate, hourlyDownsample, sha256Hex, sessionValue } from '../src/core.js';
 import { handleMcp } from '../src/mcp.js';
-import { escapeHtml, renderDashboard } from '../src/dashboard.js';
+import { escapeHtml, renderDashboard, rankSources, summaryLine, until } from '../src/dashboard.js';
 
 function kv() {
   const m = new Map();
@@ -235,4 +235,34 @@ test('model fields are validated, summarized and shown', () => {
   const old = summarize(validateSnapshot(snap(n, 1), n).value, n, 1800);
   assert.equal(old.sources[0].model, null);
   assert.equal(old.sources[0].models, null);
+});
+
+test('dashboard ranks by tightest limit, marks used up and old data, and summarizes', () => {
+  const n = 1000000;
+  const src = (source, opts) => ({ source, ok: true, plan: null, model: null, models: null, via: null, error: null, measured_at: n, age_sec: 0, stale: false, windows: [], ...opts });
+  const win = (name, left, resetIn) => ({ name, used_pct: 100 - left, left_pct: left, resets_at: resetIn === null ? null : n + resetIn, reset_passed: false, window_mins: null });
+  const sources = [
+    src('roomy', { windows: [win('weekly', 90, 3600)] }),
+    src('old', { stale: true, age_sec: 14400, windows: [win('30d', 100, 86400)] }),
+    src('down', { ok: false, error: 'timed out' }),
+    src('empty', { windows: [win('5h', 0, 5400), win('weekly', 17, 200000)] }),
+    src('mid', { windows: [win('weekly', 58.4, 3600)] }),
+  ];
+  assert.deepEqual(rankSources(sources).map((s) => s.source), ['empty', 'mid', 'roomy', 'old', 'down']);
+  const line = summaryLine(sources, n);
+  assert.match(line, /empty used up, back in 1h 30m/);
+  assert.match(line, /most room: <b>roomy<\/b> 90%/);
+  assert.match(line, /tightest: <b>mid<\/b> 58% weekly/);
+  assert.match(line, /1 with old data/);
+  assert.match(line, /1 unavailable/);
+  const html = renderDashboard({ received_at: n, sources }, { offsetMin: 0, warnLeftPct: 30, title: 't', refreshSec: 300, nowSec: n });
+  assert.match(html, /badge bad">used up/);
+  assert.match(html, /badge old">old data · 4h/);
+  assert.match(html, /row muted/);
+  assert.match(html, /58% left/);
+  assert.ok(!html.includes('58.4% left'));
+  assert.match(html, /resets in 1h 30m/);
+  assert.equal(until(0), 'now');
+  assert.equal(until(2700), '45m');
+  assert.equal(until(200000), '2d 7h');
 });

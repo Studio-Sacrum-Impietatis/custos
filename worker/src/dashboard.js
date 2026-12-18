@@ -17,49 +17,119 @@ function age(sec) {
 }
 
 function level(leftPct, warnLeft) {
+  if (leftPct <= 0) return 'bad';
   if (leftPct <= warnLeft / 3) return 'bad';
   if (leftPct <= warnLeft) return 'warn';
   return 'good';
 }
 
+export function until(sec) {
+  if (sec <= 0) return 'now';
+  const m = Math.round(sec / 60);
+  if (m < 60) return m + 'm';
+  const h = Math.floor(m / 60);
+  if (h < 48) return h + 'h ' + (m % 60) + 'm';
+  return Math.floor(h / 24) + 'd ' + (h % 24) + 'h';
+}
+
+function pct(v) {
+  return Math.round(v) + '%';
+}
+
+function liveWindows(s) {
+  return s.ok && !s.stale ? s.windows.filter((w) => !w.reset_passed) : [];
+}
+
+function tightest(s) {
+  let best = null;
+  for (const w of liveWindows(s)) if (!best || w.left_pct < best.left_pct) best = w;
+  return best;
+}
+
+export function rankSources(sources) {
+  const group = (s) => (!s.ok ? 3 : s.stale ? 2 : tightest(s) ? 0 : 1);
+  return [...sources].sort((a, b) => {
+    const g = group(a) - group(b);
+    if (g) return g;
+    const ta = tightest(a);
+    const tb = tightest(b);
+    if (ta && tb && ta.left_pct !== tb.left_pct) return ta.left_pct - tb.left_pct;
+    return a.source < b.source ? -1 : 1;
+  });
+}
+
+export function summaryLine(sources, nowSec) {
+  const live = sources.map((s) => ({ s, w: tightest(s) })).filter((x) => x.w);
+  const parts = [];
+  const out = live.filter((x) => x.w.left_pct <= 0);
+  for (const x of out) parts.push('<span class="bad">' + escapeHtml(x.s.source) + ' used up' + (x.w.resets_at ? ', back in ' + until(x.w.resets_at - nowSec) : '') + '</span>');
+  const open = live.filter((x) => x.w.left_pct > 0);
+  if (open.length) {
+    const most = open.reduce((a, b) => (b.w.left_pct > a.w.left_pct ? b : a));
+    const least = open.reduce((a, b) => (b.w.left_pct < a.w.left_pct ? b : a));
+    parts.push('most room: <b>' + escapeHtml(most.s.source) + '</b> ' + pct(most.w.left_pct));
+    if (least !== most) parts.push('tightest: <b>' + escapeHtml(least.s.source) + '</b> ' + pct(least.w.left_pct) + ' ' + escapeHtml(least.w.name));
+  }
+  const stale = sources.filter((s) => s.ok && s.stale).length;
+  if (stale) parts.push(stale + ' with old data');
+  const failed = sources.filter((s) => !s.ok).length;
+  if (failed) parts.push(failed + ' unavailable');
+  return parts.map((x) => '<span class="part">' + x + '</span>').join(' · ');
+}
+
 export function renderDashboard(summary, opts) {
   const { offsetMin, warnLeftPct, title, refreshSec } = opts;
-  const cards = summary.sources.map((s) => {
-    const head = '<h2>' + escapeHtml(s.source) + (s.plan ? ' <span class="plan">' + escapeHtml(s.plan) + '</span>' : '') + '</h2>';
-    const meta = '<p class="meta' + (s.stale ? ' stale' : '') + '">measured ' + escapeHtml(localTime(s.measured_at, offsetMin)) + ' (' + age(s.age_sec) + ' ago' + (s.stale ? ', stale' : '') + ')' + (s.via ? ' via ' + escapeHtml(s.via) : '') + '</p>';
+  const nowSec = opts.nowSec ?? (summary.sources[0] ? summary.sources[0].measured_at + summary.sources[0].age_sec : 0);
+  const ranked = rankSources(summary.sources);
+  const cards = ranked.map((s) => {
+    const t = tightest(s);
+    let badge = '';
+    if (!s.ok) badge = '<span class="badge bad">unavailable</span>';
+    else if (s.stale) badge = '<span class="badge old">old data · ' + age(s.age_sec) + '</span>';
+    else if (t && t.left_pct <= 0) badge = '<span class="badge bad">used up</span>';
+    const head = '<h2>' + escapeHtml(s.source) + (s.plan ? ' <span class="plan">' + escapeHtml(s.plan) + '</span>' : '') + badge + '</h2>';
     const info = [];
     if (s.model) info.push('last model ' + escapeHtml(s.model));
     if (s.models) info.push('shared by ' + s.models.map(escapeHtml).join(', '));
     const models = info.length ? '<p class="models">' + info.join(' · ') + '</p>' : '';
-    if (!s.ok) return '<section class="card">' + head + meta + '<p class="err">' + escapeHtml(s.error || 'unavailable') + '</p></section>';
+    const foot = '<p class="meta">measured ' + escapeHtml(localTime(s.measured_at, offsetMin)) + ' (' + age(s.age_sec) + ' ago)' + (s.via ? ' via ' + escapeHtml(s.via) : '') + '</p>';
+    if (!s.ok) return '<section class="card">' + head + '<p class="err">' + escapeHtml(s.error || 'unavailable') + '</p>' + foot + '</section>';
     const rows = s.windows.map((w) => {
-      const lv = w.reset_passed ? 'muted' : level(w.left_pct, warnLeftPct);
+      const lv = s.stale || w.reset_passed ? 'muted' : level(w.left_pct, warnLeftPct);
       const width = Math.min(100, Math.max(0, w.left_pct));
-      const reset = w.resets_at === null ? '' : 'resets ' + escapeHtml(localTime(w.resets_at, offsetMin)) + (w.reset_passed ? ' (passed)' : '');
-      return '<div class="row"><div class="label">' + escapeHtml(w.name) + '</div><div class="bar ' + lv + '"><span style="width:' + width + '%"></span></div><div class="num">' + escapeHtml(w.left_pct) + '% left</div><div class="reset">' + reset + '</div></div>';
+      let reset = '';
+      if (w.reset_passed) reset = 'reset since this measurement';
+      else if (w.resets_at !== null) reset = 'resets in ' + until(w.resets_at - nowSec) + ' · ' + escapeHtml(localTime(w.resets_at, offsetMin).slice(5));
+      return '<div class="row ' + lv + '"><div class="label">' + escapeHtml(w.name) + '</div><div class="bar"><span style="width:' + width + '%"></span></div><div class="num">' + pct(w.left_pct) + ' left</div>' + (reset ? '<div class="reset">' + reset + '</div>' : '') + '</div>';
     }).join('');
-    return '<section class="card">' + head + meta + models + (rows || '<p class="meta">no limit windows reported</p>') + '</section>';
+    return '<section class="card' + (s.stale ? ' is-old' : '') + '">' + head + models + (rows || '<p class="meta">no limit windows reported</p>') + foot + '</section>';
   }).join('');
   const empty = summary.sources.length ? '' : '<p>No snapshot received yet.</p>';
+  const line = summary.sources.length ? '<p class="summary">' + summaryLine(summary.sources, nowSec) + '</p>' : '';
   const updated = summary.received_at ? 'last snapshot ' + escapeHtml(localTime(summary.received_at, offsetMin)) : '';
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<meta http-equiv="refresh" content="' + refreshSec + '"><meta name="robots" content="noindex"><title>' + escapeHtml(title) + '</title><style>' + CSS + '</style></head><body>' +
-    '<header><h1>' + escapeHtml(title) + '</h1><p class="meta">' + updated + ' · times UTC' + (offsetMin >= 0 ? '+' : '') + (offsetMin / 60) + '</p></header><main>' + empty + cards + '</main></body></html>';
+    '<header><h1>' + escapeHtml(title) + '</h1>' + line + '<p class="meta">' + updated + ' · times UTC' + (offsetMin >= 0 ? '+' : '') + (offsetMin / 60) + '</p></header><main>' + empty + cards + '</main></body></html>';
 }
 
 const CSS = [
-  ':root{color-scheme:light dark;--bg:#f6f6f4;--fg:#1d1d1b;--card:#fff;--muted:#77776f;--track:#e4e4df;--good:#3d8b5a;--warn:#c78a1c;--bad:#c2412d}',
-  '@media (prefers-color-scheme:dark){:root{--bg:#141413;--fg:#ececea;--card:#1f1f1d;--muted:#9a9a92;--track:#2e2e2b}}',
+  ':root{color-scheme:light dark;--bg:#f6f6f4;--fg:#1d1d1b;--card:#fff;--muted:#6a6a63;--track:#e4e4df;--good:#3d8b5a;--warn:#b37a12;--bad:#c2412d;--old:#8a8a83}',
+  '@media (prefers-color-scheme:dark){:root{--bg:#141413;--fg:#ececea;--card:#1f1f1d;--muted:#a8a8a0;--track:#2e2e2b;--old:#77776f}}',
   'body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}',
   'header,main{max-width:720px;margin:0 auto;padding:16px}',
-  'h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 4px}',
+  'h1{font-size:20px;margin:0 0 6px}h2{font-size:16px;margin:0 0 6px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}',
+  '.summary{font-size:15px;margin:0 0 4px}.summary .part{white-space:nowrap}.summary .bad{color:var(--bad);font-weight:600}',
   '.plan{font-weight:400;color:var(--muted);font-size:13px}',
+  '.badge{font-size:12px;font-weight:600;border-radius:4px;padding:1px 6px;margin-left:auto}',
+  '.badge.bad{background:var(--bad);color:#fff}.badge.old{border:1px dashed var(--old);color:var(--muted);font-weight:400}',
   '.models{font-size:13px;margin:0 0 8px}',
   '.card{background:var(--card);border-radius:10px;padding:14px 16px;margin:0 0 12px}',
-  '.meta{color:var(--muted);font-size:13px;margin:0 0 8px}.stale{color:var(--warn)}.err{color:var(--bad)}',
-  '.row{display:grid;grid-template-columns:64px 1fr 80px;gap:4px 10px;align-items:center;margin:6px 0}',
-  '.reset{grid-column:2/4;color:var(--muted);font-size:12px}',
+  '.card.is-old .num{color:var(--muted)}',
+  '.meta{color:var(--muted);font-size:13px;margin:8px 0 0}header .meta{margin:0}.err{color:var(--bad);margin:0}',
+  '.row{display:grid;grid-template-columns:64px 1fr 80px;gap:2px 10px;align-items:center;margin:8px 0}',
+  '.reset{grid-column:2/4;color:var(--muted);font-size:13px}',
   '.bar{height:10px;background:var(--track);border-radius:5px;overflow:hidden}',
-  '.bar span{display:block;height:100%;background:var(--good)}.bar.warn span{background:var(--warn)}.bar.bad span{background:var(--bad)}.bar.muted span{background:var(--muted)}',
+  '.bar span{display:block;height:100%;background:var(--good)}.warn .bar span{background:var(--warn)}.bad .bar span{background:var(--bad)}.muted .bar span{background:var(--old)}',
+  '.bad .num{color:var(--bad);font-weight:600}',
   '.num{text-align:right;font-variant-numeric:tabular-nums}',
 ].join('');
