@@ -1,0 +1,10 @@
+{
+  "hide_unused": true,
+  "providers": [
+    { "type": "claude" },
+    { "type": "codex", "mode": "session-log" },
+    { "type": "agy", "groups": ["gemini"] },
+    { "type": "grok", "enabled": false },
+    { "type": "command", "key": "my-tool", "command": "my-usage-cli", "args": ["--json"], "enabled": false }
+  ]
+}
