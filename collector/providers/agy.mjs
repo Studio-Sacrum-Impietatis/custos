@@ -31,6 +31,9 @@ export default {
     const r = await run(opts.command || 'agy', ['usage', '--json'], opts.timeout_ms || 30000);
     if (r.missing) return { skip: true, reason: r.error };
     if (!r.ok) return { sources: { [opts.key || 'agy']: { ok: false, via: 'agy usage', error: r.error } } };
-    return { sources: parseAgyUsageJson(r.stdout, opts.key || 'agy') };
+    const all = parseAgyUsageJson(r.stdout, opts.key || 'agy');
+    if (!Array.isArray(opts.groups)) return { sources: all };
+    const prefix = (opts.key || 'agy') + '-';
+    return { sources: Object.fromEntries(Object.entries(all).filter(([k]) => opts.groups.includes(k.slice(prefix.length)))) };
   },
 };

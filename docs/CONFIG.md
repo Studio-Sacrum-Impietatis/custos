@@ -11,6 +11,8 @@
 | `RETENTION_DAYS` | 날짜별 기록 보관 일수(KV 만료) | `35` |
 | `WARN_LEFT_PERCENT` | 남은 %가 이 값 이하이면 주황, 그 1/3 이하이면 빨강 | `30` |
 | `DASHBOARD_TITLE` | 대시보드 제목 | `custos` |
+| `DROP_AFTER_MINUTES` | 가장 최근 스냅숏보다 이만큼 넘게 안 온 소스는 최신 값에서 뺀다(collector에서 끈 도구 정리) | `60` |
+| `ALLOW_PATH_TOKEN` | `false`면 MCP에서 `/mcp/<토큰>` 경로 인증을 끄고 Bearer만 받는다 | `true` |
 
 ## 바인딩
 
@@ -23,7 +25,8 @@
 | 이름 | 쓰는 곳 |
 |---|---|
 | `INGEST_TOKEN` | collector → `POST /ingest` (`Authorization: Bearer`) |
-| `READ_TOKEN` | 대시보드(쿠키 또는 `?key=`), `GET /api/latest`, `/mcp/<READ_TOKEN>` 또는 `Authorization: Bearer` |
+| `INGEST_TOKEN_SHA256` | `INGEST_TOKEN` 대신 쓰는 토큰의 SHA-256(16진수). 있으면 이것을 쓴다. 토큰 원문을 Worker에 두지 않는 방법([SECURITY.md](../SECURITY.md)) |
+| `READ_TOKEN` | 대시보드(`?key=`로 한 번, 그 뒤 HMAC 쿠키), `GET /api/latest`, `/mcp/<READ_TOKEN>` 또는 `Authorization: Bearer` |
 
 ## 무료 한도
 

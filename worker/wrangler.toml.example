@@ -8,6 +8,8 @@ STALE_AFTER_MINUTES = "30"
 RETENTION_DAYS = "35"
 WARN_LEFT_PERCENT = "30"
 DASHBOARD_TITLE = "custos"
+DROP_AFTER_MINUTES = "60"
+ALLOW_PATH_TOKEN = "true"
 
 [[kv_namespaces]]
 binding = "USAGE"

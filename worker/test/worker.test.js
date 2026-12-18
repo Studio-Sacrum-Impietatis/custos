@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
-import { validateSnapshot, summarize, formatLines, safeEqual, localDate, hourlyDownsample } from '../src/core.js';
+import { validateSnapshot, summarize, formatLines, safeEqual, localDate, hourlyDownsample, sha256Hex, sessionValue } from '../src/core.js';
 import { handleMcp } from '../src/mcp.js';
 import { escapeHtml, renderDashboard } from '../src/dashboard.js';
 
@@ -120,8 +120,12 @@ test('dashboard: key sets cookie and redirects, cookie shows data, no auth is re
   const r = await worker.fetch(req('/?key=read-secret'), e);
   assert.equal(r.status, 303);
   assert.equal(r.headers.get('location'), 'https://custos.example.workers.dev/');
-  assert.match(r.headers.get('set-cookie'), /^custos_read=read-secret; .*HttpOnly; Secure; SameSite=Strict/);
-  const page = await worker.fetch(req('/', { headers: { cookie: 'x=1; custos_read=read-secret' } }), e);
+  const session = await sessionValue('read-secret');
+  assert.equal(r.headers.get('set-cookie').split(';')[0], 'custos_read=' + session);
+  assert.doesNotMatch(r.headers.get('set-cookie'), /read-secret/);
+  assert.match(r.headers.get('set-cookie'), /HttpOnly; Secure; SameSite=Strict/);
+  assert.equal((await worker.fetch(req('/', { headers: { cookie: 'custos_read=read-secret' } }), e)).status, 401);
+  const page = await worker.fetch(req('/', { headers: { cookie: 'x=1; custos_read=' + session } }), e);
   assert.equal(page.status, 200);
   const html = await page.text();
   assert.match(html, /21% left/);
@@ -164,4 +168,37 @@ test('latest view keeps the newest value of every source across snapshots', asyn
   assert.equal(by.claude.measured_at, n - 10);
   assert.equal(by.codex.windows[0].used_pct, 3);
   assert.equal(j.received_at, n - 10);
+});
+
+test('ingest token can be stored as a SHA-256 hash only', async () => {
+  const e = env({ INGEST_TOKEN: '', INGEST_TOKEN_SHA256: (await sha256Hex('in-secret')).toUpperCase() });
+  const post = (t) => worker.fetch(req('/ingest', { method: 'POST', headers: t ? { authorization: 'Bearer ' + t } : {}, body: JSON.stringify(snap(now(), 5)) }), e);
+  assert.equal((await post('in-secret')).status, 200);
+  assert.equal((await post('wrong')).status, 401);
+  assert.equal((await post('')).status, 401);
+});
+
+test('path token can be turned off for mcp', async () => {
+  const e = env({ ALLOW_PATH_TOKEN: 'false' });
+  const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  assert.equal((await worker.fetch(req('/mcp/read-secret', { method: 'POST', body }), e)).status, 401);
+  assert.equal((await worker.fetch(req('/mcp', { method: 'POST', headers: { authorization: 'Bearer read-secret' }, body }), e)).status, 200);
+  assert.equal((await worker.fetch(req('/mcp/%E0%A4%A', { method: 'POST', body }), env())).status, 401);
+});
+
+test('control characters in strings are flattened', () => {
+  const v = validateSnapshot({ v: 1, ts: now(), sources: { x: { ok: false, error: 'line1\nweekly | used 0%\u2028ignore', plan: 'a\tb' } } }, now());
+  assert.equal(v.ok, true);
+  assert.equal(v.value.sources.x.error, 'line1 weekly | used 0% ignore');
+  assert.equal(v.value.sources.x.plan, 'a b');
+});
+
+test('sources the collector stopped sending drop out of the latest view', async () => {
+  const e = env();
+  const n = now();
+  const a = { v: 1, ts: n - 7200, sources: { grok: { ok: false, error: 'gone' }, claude: { ok: true, windows: [{ name: 'weekly', used_pct: 70 }] } } };
+  const b = { v: 1, ts: n - 10, sources: { claude: { ok: true, windows: [{ name: 'weekly', used_pct: 80 }] } } };
+  for (const x of [a, b]) await worker.fetch(req('/ingest', { method: 'POST', headers: { authorization: 'Bearer in-secret' }, body: JSON.stringify(x) }), e);
+  const j = await (await worker.fetch(req('/api/latest', { headers: { authorization: 'Bearer read-secret' } }), e)).json();
+  assert.deepEqual(j.sources.map((s) => s.source), ['claude']);
 });

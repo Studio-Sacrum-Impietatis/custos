@@ -3,7 +3,7 @@
 ## 2026-12-18 (0.1 첫 판)
 
 ### 확인한 것
-- 테스트: `worker` 14개, `collector` 14개 통과(Node 22·26 LTS, Linux). 파서 테스트는 실제 도구 출력 형식을 그대로 옮긴 예로 했다(계정 정보 제거).
+- 테스트: `worker` 18개, `collector` 17개 통과(Node 26 LTS, Linux). 파서 테스트는 실제 도구 출력 형식을 그대로 옮긴 예로 했다(계정 정보 제거).
 - 데이터 출처, Windows 11에서 실제 확인:
   - Claude Code 2.1.352 statusLine 입력에 `rate_limits.seven_day`가 왔다. `five_hour`는 그때 오지 않았다(문서상 창별로 없을 수 있음).
   - Codex CLI 0.179.0 세션 로그 `token_count` 이벤트의 `rate_limits`. 무료 플랜은 `primary` 30일(43200분) 창 하나, `secondary` 없음.
@@ -28,3 +28,31 @@
 - 쿠키: `HttpOnly; Secure; SameSite=Strict`, 30일.
 - 외부 명령: 설정 파일의 명령과 인자만 실행한다. Windows에서 셸 메타문자가 든 인자는 실행하지 않는다.
 - 알려진 한계: MCP 주소와 `?key=`에 읽기 토큰이 들어가 브라우저 기록·로그에 남을 수 있다. 읽기 전용 사용률 데이터라 감수하고, 필요하면 Cloudflare Access를 앞에 둔다.
+
+## 2026-12-18 보안 점검
+
+두 갈래로 따로 봤다: 클라우드에서 코드·배포 설정을, 사용자 Windows PC에서 같은 코드와 PC 환경(TLS·프록시 환경변수)을. 결론이 같았다.
+
+### 결론
+- AI 계정 자격증명이 custos를 통해 빠져나갈 길은 없다. collector는 `.credentials.json`, `auth.json`을 열지 않고, 사용률 값만 읽어 보낸다.
+- 전송 구간: HTTPS, Node가 인증서를 검증한다. PC에 검증을 끄거나 프록시를 거치게 하는 환경변수(`NODE_TLS_REJECT_UNAUTHORIZED`, `NODE_EXTRA_CA_CERTS`, `HTTP(S)_PROXY`, `NODE_OPTIONS`)가 없음을 확인했다.
+- 배포된 Worker: 토큰 두 개는 secret 종류로 저장돼 있고, Workers Logs(observability)와 Logpush는 꺼져 있다(Cloudflare API로 확인).
+- 공개 레포 기록 전체에 실제 토큰·KV id·계정 이름·PC 경로가 없음을 `git log --all -p`로 확인했다.
+
+### 찾은 것과 조치
+| 심각도 | 내용 | 조치 |
+|---|---|---|
+| 중 | 쓰기 토큰이 설정 과정에서 작업 지시문에 평문으로 들어갔다 | 토큰 교체(운영, 레포 밖) |
+| 중 | 쓰기 토큰을 사용자 전역 환경변수에 두면 이후 뜨는 모든 프로그램이 물려받는다 | `CUSTOS_INGEST_TOKEN_FILE` 추가, 문서에서 파일 방식 권장 |
+| 중 | 읽기 토큰이 URL에 들어가는 길 2개(`?key=`, `/mcp/<토큰>`) | `ALLOW_PATH_TOKEN=false` 옵션, `?key=`는 첫 방문만(기존) |
+| 하 | 대시보드 쿠키 값이 읽기 토큰 원문 | HMAC 값으로 바꿈 |
+| 하 | 쓰기 토큰 원문이 Worker 시크릿에 있음 | `INGEST_TOKEN_SHA256`(해시만 저장) 추가 |
+| 하 | 쓰기 토큰으로 넣은 문자열에 줄바꿈을 넣어 MCP 줄 출력에 가짜 줄을 만들 수 있음 | 제어 문자·줄바꿈 제거 |
+| 하 | 오류문에 홈 경로(사용자 이름)와 stderr가 실려 감 | 첫 줄만, `~`로 바꾸고 stderr 뺌 |
+| 하 | statusLine 파일에 세션 ID 저장(전송은 안 함) | 저장하지 않음 |
+| 하 | Windows `shell: true` 실행 | 앞 커밋에서 `cmd.exe` 직접 호출로 바꿈 |
+| 참고 | workers.dev 하위 도메인이 계정 이름에서 나와 주소로 계정이 추정될 수 있음 | 문서화, 사용자 도메인 권장 |
+| 참고 | 무료 플랜 요청·KV 쓰기 한도를 연타로 소진 가능 | 문서화(알려진 한계) |
+
+### 아직 확인하지 않은 것
+- 해시 저장 토큰, HMAC 쿠키, 경로 토큰 끄기는 단위 테스트와 배포 뒤 실제 호출로 확인 예정.

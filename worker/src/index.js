@@ -1,4 +1,4 @@
-import { MAX_SNAPSHOT_BYTES, validateSnapshot, summarize, formatLines, localDate, hourlyDownsample, historyRows, safeEqual } from './core.js';
+import { MAX_SNAPSHOT_BYTES, validateSnapshot, summarize, formatLines, localDate, hourlyDownsample, historyRows, safeEqual, sha256Hex, sessionValue, dropGone } from './core.js';
 import { handleMcp } from './mcp.js';
 import { renderDashboard } from './dashboard.js';
 
@@ -12,6 +12,8 @@ function settings(env) {
     staleAfterSec: int(env.STALE_AFTER_MINUTES, 30) * 60,
     retentionDays: Math.max(2, int(env.RETENTION_DAYS, 35)),
     warnLeftPct: int(env.WARN_LEFT_PERCENT, 30),
+    dropAfterSec: int(env.DROP_AFTER_MINUTES, 60) * 60,
+    allowPathToken: env.ALLOW_PATH_TOKEN !== 'false',
     title: env.DASHBOARD_TITLE || 'custos',
   };
 }
@@ -54,9 +56,9 @@ export async function latestSnapshot(env, nowSec, cfg) {
   if (!snaps.length) return null;
   const sources = {};
   for (const snap of snaps) {
-    for (const [k, s] of Object.entries(snap.sources)) sources[k] = { ...s, captured_at: s.captured_at === null ? snap.ts : s.captured_at };
+    for (const [k, s] of Object.entries(snap.sources)) sources[k] = { ...s, captured_at: s.captured_at === null ? snap.ts : s.captured_at, seen_at: snap.ts };
   }
-  return { v: 1, ts: snaps[snaps.length - 1].ts, sources };
+  return dropGone({ v: 1, ts: snaps[snaps.length - 1].ts, sources }, cfg.dropAfterSec);
 }
 
 export async function history(env, nowSec, cfg, days) {
@@ -65,9 +67,15 @@ export async function history(env, nowSec, cfg, days) {
   return all;
 }
 
+async function ingestAuthorized(request, env) {
+  const presented = bearer(request);
+  if (env.INGEST_TOKEN_SHA256) return presented !== '' && safeEqual(await sha256Hex(presented), env.INGEST_TOKEN_SHA256.trim().toLowerCase());
+  return safeEqual(presented, env.INGEST_TOKEN);
+}
+
 async function ingest(request, env, nowSec, cfg) {
-  if (!env.INGEST_TOKEN) return text('not configured', 503);
-  if (!safeEqual(bearer(request), env.INGEST_TOKEN)) return text('unauthorized', 401);
+  if (!env.INGEST_TOKEN && !env.INGEST_TOKEN_SHA256) return text('not configured', 503);
+  if (!(await ingestAuthorized(request, env))) return text('unauthorized', 401);
   const raw = await request.text();
   if (raw.length > MAX_SNAPSHOT_BYTES) return text('too large', 413);
   let obj;
@@ -86,9 +94,11 @@ async function ingest(request, env, nowSec, cfg) {
   return json({ ok: true, stored: day, count: arr.length });
 }
 
-function readAuthorized(request, env, url) {
+async function readAuthorized(request, env, url) {
   if (!env.READ_TOKEN) return false;
-  return safeEqual(bearer(request), env.READ_TOKEN) || safeEqual(cookie(request, COOKIE), env.READ_TOKEN) || safeEqual(url.searchParams.get('key') || '', env.READ_TOKEN);
+  if (safeEqual(bearer(request), env.READ_TOKEN) || safeEqual(url.searchParams.get('key') || '', env.READ_TOKEN)) return true;
+  const c = cookie(request, COOKIE);
+  return c !== '' && safeEqual(c, await sessionValue(env.READ_TOKEN));
 }
 
 function mcpTools(env, nowSec, cfg) {
@@ -122,8 +132,9 @@ export default {
     }
 
     if (path === '/mcp' || path.startsWith('/mcp/')) {
-      const pathToken = path.length > 5 ? decodeURIComponent(path.slice(5)) : '';
-      const ok = env.READ_TOKEN && (safeEqual(pathToken, env.READ_TOKEN) || safeEqual(bearer(request), env.READ_TOKEN));
+      let pathToken = '';
+      try { pathToken = path.length > 5 ? decodeURIComponent(path.slice(5)) : ''; } catch { pathToken = ''; }
+      const ok = env.READ_TOKEN && ((cfg.allowPathToken && safeEqual(pathToken, env.READ_TOKEN)) || safeEqual(bearer(request), env.READ_TOKEN));
       if (!ok) return text(env.READ_TOKEN ? 'unauthorized' : 'not configured', env.READ_TOKEN ? 401 : 503);
       if (request.method !== 'POST') return text('method not allowed', 405, { allow: 'POST' });
       let msg;
@@ -139,14 +150,14 @@ export default {
 
     if (path === '/' || path === '/api/latest') {
       if (request.method !== 'GET') return text('method not allowed', 405, { allow: 'GET' });
-      if (!readAuthorized(request, env, url)) {
+      if (!(await readAuthorized(request, env, url))) {
         return text(env.READ_TOKEN ? 'unauthorized: open this page once with ?key=<read token>' : 'not configured', env.READ_TOKEN ? 401 : 503);
       }
       if (url.searchParams.has('key')) {
         const clean = url.origin + url.pathname;
         return new Response(null, {
           status: 303,
-          headers: { location: clean, 'set-cookie': COOKIE + '=' + env.READ_TOKEN + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000', 'cache-control': 'no-store' },
+          headers: { location: clean, 'set-cookie': COOKIE + '=' + (await sessionValue(env.READ_TOKEN)) + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000', 'cache-control': 'no-store' },
         });
       }
       const summary = summarize(await latestSnapshot(env, nowSec, cfg), nowSec, cfg.staleAfterSec);

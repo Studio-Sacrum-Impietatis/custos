@@ -14,10 +14,14 @@ function optEpoch(v) {
   return Math.floor(v);
 }
 
+export function cleanText(v) {
+  return v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
+}
+
 function optStr(v, max) {
   if (v === undefined || v === null) return null;
   if (typeof v !== 'string') throw new Error('bad string');
-  return v.slice(0, max);
+  return cleanText(v.slice(0, max));
 }
 
 function normWindow(w) {
@@ -157,4 +161,24 @@ export function safeEqual(a, b) {
   const n = Math.max(x.length, y.length);
   for (let i = 0; i < n; i++) diff |= (x[i % x.length] || 0) ^ (y[i % y.length] || 0);
   return diff === 0 && x.length > 0;
+}
+
+export async function sha256Hex(s) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function sessionValue(readToken) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(readToken), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('custos-dashboard-session-v1')));
+  return btoa(String.fromCharCode(...sig)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function dropGone(snapshot, dropAfterSec) {
+  if (!snapshot) return snapshot;
+  const sources = {};
+  for (const [k, s] of Object.entries(snapshot.sources)) {
+    if (snapshot.ts - s.seen_at <= dropAfterSec) sources[k] = s;
+  }
+  return { ...snapshot, sources };
 }

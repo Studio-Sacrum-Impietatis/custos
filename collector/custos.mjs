@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import claude from './providers/claude.mjs';
@@ -29,6 +30,17 @@ export function parseArgs(argv) {
   return a;
 }
 
+export function isUnused(source) {
+  if (!source || !source.ok || !Array.isArray(source.windows) || !source.windows.length) return false;
+  return source.windows.every((w) => w.used_pct === 0 && (w.resets_at === null || w.resets_at === undefined));
+}
+
+export function cleanError(message, home = homedir()) {
+  let m = String(message).split('; stderr:')[0].split('\n')[0];
+  if (home) m = m.split(home).join('~');
+  return m.slice(0, 160);
+}
+
 export async function collectAll(config) {
   const sources = {};
   const notes = [];
@@ -45,9 +57,16 @@ export async function collectAll(config) {
         notes.push(p.type + ': skipped (' + out.reason + ')');
         continue;
       }
-      Object.assign(sources, out.sources);
+      for (const [k, src] of Object.entries(out.sources)) {
+        if (config.hide_unused !== false && isUnused(src)) {
+          notes.push(k + ': hidden (no use in the current window)');
+          continue;
+        }
+        sources[k] = src.ok ? src : { ...src, error: cleanError(src.error || 'unknown error') };
+      }
     } catch (e) {
-      sources[p.key || p.type] = { ok: false, error: String(e.message).slice(0, 200) };
+      notes.push((p.key || p.type) + ': ' + String(e.message));
+      sources[p.key || p.type] = { ok: false, error: cleanError(e.message) };
     }
   }
   return { snapshot: { v: 1, ts: Math.floor(Date.now() / 1000), sources }, notes };
@@ -85,6 +104,11 @@ async function send(url, token, snapshot) {
   return body;
 }
 
+export async function ingestToken(env) {
+  if (env.CUSTOS_INGEST_TOKEN_FILE) return (await readFile(env.CUSTOS_INGEST_TOKEN_FILE, 'utf8')).trim();
+  return env.CUSTOS_INGEST_TOKEN || '';
+}
+
 async function once(args) {
   const here = dirname(fileURLToPath(import.meta.url));
   const cfgPath = args.config || process.env.CUSTOS_CONFIG || join(here, 'custos.config.json');
@@ -99,9 +123,9 @@ async function once(args) {
   else if (!args.quiet) console.log(oneLine(snapshot));
   if (!args.quiet) for (const n of notes) console.error('note: ' + n);
   const url = process.env.CUSTOS_URL;
-  const token = process.env.CUSTOS_INGEST_TOKEN;
+  const token = await ingestToken(process.env);
   if (args.dryRun || !url) return;
-  if (!token) throw new Error('CUSTOS_URL is set but CUSTOS_INGEST_TOKEN is missing');
+  if (!token) throw new Error('CUSTOS_URL is set but neither CUSTOS_INGEST_TOKEN_FILE nor CUSTOS_INGEST_TOKEN is set');
   if (!Object.keys(snapshot.sources).length) return;
   const r = await send(url, token, snapshot);
   if (!args.quiet) console.error('sent: ' + r);
@@ -110,7 +134,7 @@ async function once(args) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log('usage: node custos.mjs [--config file] [--dry-run] [--json] [--quiet] [--every seconds]\nenv: CUSTOS_URL, CUSTOS_INGEST_TOKEN');
+    console.log('usage: node custos.mjs [--config file] [--dry-run] [--json] [--quiet] [--every seconds]\nenv: CUSTOS_URL, CUSTOS_INGEST_TOKEN_FILE or CUSTOS_INGEST_TOKEN');
     return;
   }
   if (!args.every) return once(args);

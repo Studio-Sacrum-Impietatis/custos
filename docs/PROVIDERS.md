@@ -2,6 +2,8 @@
 
 collector는 `custos.config.json`의 `providers` 배열을 위에서부터 실행한다. 파일이 없으면 `claude`, `codex`, `agy`, `grok`을 기본 옵션으로 돌린다. 명령이 설치돼 있지 않은 도구는 건너뛴다.
 
+최상위 옵션 `hide_unused`(기본 `true`): 모든 창이 사용률 0%이고 리셋 시각이 없는 소스는 보내지 않는다. 지금 창에서 쓰지 않은 도구를 대시보드에서 빼려는 것이다. 쓰기 시작하면 리셋 시각이 생겨 다시 나타난다. 끄려면 `"hide_unused": false`.
+
 공통 옵션
 
 | 키 | 뜻 | 기본 |
@@ -35,6 +37,11 @@ collector는 `custos.config.json`의 `providers` 배열을 위에서부터 실�
 ## agy (Antigravity CLI)
 
 `agy usage --json`의 `command.data.groups[].buckets[]`를 읽는다. 모델 그룹마다 소스 하나를 만든다(`agy-gemini`, `agy-3p` 등). `remaining_fraction`을 사용률로 바꾼다. 리셋 시각이 없는 창은 아직 쓰지 않은 창이다.
+
+| 옵션 | 뜻 | 기본 |
+|---|---|---|
+| `groups` | 보낼 그룹 이름 목록(예: `["gemini"]`). 없으면 전부 | 없음 |
+| `command` | 실행 파일 | `agy` |
 
 ## grok (Grok Build CLI, 실험)
 

@@ -4,7 +4,10 @@ import { parseClaudeSnapshot } from '../providers/claude.mjs';
 import { parseCodexSessionLog, parseAppServerResult } from '../providers/codex.mjs';
 import { parseAgyUsageJson } from '../providers/agy.mjs';
 import { parseGrokUsageJson } from '../providers/grok.mjs';
-import { collectAll, oneLine, parseArgs } from '../custos.mjs';
+import { collectAll, oneLine, parseArgs, isUnused, cleanError, ingestToken } from '../custos.mjs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 test('claude statusline snapshot with only the weekly window', () => {
   const s = parseClaudeSnapshot('{"captured_at":1797579785,"claude_version":"2.1.352","session_id":"x","five_hour":null,"seven_day":{"used_percentage":79,"resets_at":1797822000}}');
@@ -88,4 +91,26 @@ test('parseArgs validates --every', () => {
   assert.equal(parseArgs(['--every', '300']).every, 300);
   assert.throws(() => parseArgs(['--every', '5']));
   assert.throws(() => parseArgs(['--bogus']));
+});
+
+test('unused sources are hidden, used or failing ones are kept', () => {
+  assert.equal(isUnused({ ok: true, windows: [{ name: 'weekly', used_pct: 0, resets_at: null }, { name: '5h', used_pct: 0, resets_at: null }] }), true);
+  assert.equal(isUnused({ ok: true, windows: [{ name: '30d', used_pct: 0, resets_at: 1800165119 }] }), false);
+  assert.equal(isUnused({ ok: true, windows: [{ name: 'weekly', used_pct: 3, resets_at: null }] }), false);
+  assert.equal(isUnused({ ok: false, error: 'x' }), false);
+});
+
+test('errors sent to the server lose stderr, extra lines and the home path', () => {
+  assert.equal(cleanError('no codex session logs in /home/alice/.codex/sessions', '/home/alice'), 'no codex session logs in ~/.codex/sessions');
+  assert.equal(cleanError('app-server exited with code 1; stderr: C:\\Users\\alice\\x', 'C:\\Users\\alice'), 'app-server exited with code 1');
+  assert.equal(cleanError('first\nsecond', ''), 'first');
+});
+
+test('ingest token is read from a file before the environment variable', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'custos-'));
+  const f = join(dir, 'token');
+  writeFileSync(f, 'from-file\n');
+  assert.equal(await ingestToken({ CUSTOS_INGEST_TOKEN_FILE: f, CUSTOS_INGEST_TOKEN: 'from-env' }), 'from-file');
+  assert.equal(await ingestToken({ CUSTOS_INGEST_TOKEN: 'from-env' }), 'from-env');
+  assert.equal(await ingestToken({}), '');
 });

@@ -67,39 +67,41 @@ node custos.mjs --dry-run
 cd worker
 cp wrangler.toml.example wrangler.toml
 npx wrangler kv namespace create USAGE
-npx wrangler secret put INGEST_TOKEN
+npx wrangler secret put INGEST_TOKEN_SHA256
 npx wrangler secret put READ_TOKEN
 npx wrangler deploy
 ```
 
 - `kv namespace create`가 알려 주는 id를 `wrangler.toml`에 넣는다.
-- 토큰 두 개는 서로 다른 긴 임의 문자열로 만든다. 예: `node -e "console.log(crypto.randomBytes(32).toString('base64url'))"`
+- 쓰기 토큰은 collector를 돌릴 PC에서 만들고 Worker에는 해시만 넣는다. 만드는 명령은 [SECURITY.md](SECURITY.md) 운영 권장 2번. 원문을 그대로 쓰려면 `INGEST_TOKEN`을 넣어도 된다.
+- 읽기 토큰은 긴 임의 문자열로 만든다. 예: `node -e "console.log(crypto.randomBytes(32).toString('base64url'))"`
 - 설정값은 [docs/CONFIG.md](docs/CONFIG.md).
 
 ### 3. collector가 Worker로 보내게 하기
 
-환경변수 두 개를 사용자 환경에 넣는다. 저장소나 설정 파일에 적지 않는다.
+저장소나 설정 파일에 토큰을 적지 않는다.
 
 - `CUSTOS_URL`: Worker 주소 (예: `https://custos.<your-subdomain>.workers.dev`)
-- `CUSTOS_INGEST_TOKEN`: 위 `INGEST_TOKEN`
+- `CUSTOS_INGEST_TOKEN_FILE`: 쓰기 토큰이 든 파일 경로(권장). 본인만 읽을 수 있는 곳에 둔다.
+- 또는 `CUSTOS_INGEST_TOKEN`: 토큰 값. 사용자 전역 환경변수에 두면 다른 프로그램도 물려받으니 권하지 않는다([SECURITY.md](SECURITY.md)).
 
 주기 실행:
 
 - Windows: `powershell -File collector/schedule/install-windows-task.ps1` (로그온 때 숨김으로 시작해 5분마다 보냄)
-- macOS·Linux: `*/5 * * * * CUSTOS_URL=... CUSTOS_INGEST_TOKEN=... node /path/to/custos/collector/custos.mjs --quiet` (crontab)
+- macOS·Linux: `*/5 * * * * CUSTOS_URL=... CUSTOS_INGEST_TOKEN_FILE=... node /path/to/custos/collector/custos.mjs --quiet` (crontab)
 
 ## 보기
 
 - 대시보드: `https://<worker>/?key=<READ_TOKEN>`을 한 번 열면 쿠키가 생기고 주소에서 key가 빠진다. 5분마다 새로 고친다.
 - JSON: `GET /api/latest` (`Authorization: Bearer <READ_TOKEN>`)
-- MCP: `https://<worker>/mcp/<READ_TOKEN>`을 원격 MCP 서버로 추가한다(Streamable HTTP). 도구는 `get_usage`, `get_history` 두 개, 둘 다 읽기 전용.
+- MCP: 헤더를 넣을 수 있는 클라이언트는 `https://<worker>/mcp` + `Authorization: Bearer <READ_TOKEN>`, 못 넣는 클라이언트는 `https://<worker>/mcp/<READ_TOKEN>`을 원격 MCP 서버로 추가한다(Streamable HTTP). 도구는 `get_usage`, `get_history` 두 개, 둘 다 읽기 전용.
 
 ## 보안
 
-- 저장하는 것은 사용률 %, 리셋 시각, 플랜 이름, 측정 시각뿐이다. 프롬프트, 코드, 계정 토큰은 보내지 않는다.
-- 쓰기(`INGEST_TOKEN`)와 읽기(`READ_TOKEN`) 토큰을 나눴다. 둘 중 하나라도 비어 있으면 해당 경로는 503으로 닫힌다.
-- MCP 주소에는 읽기 토큰이 들어간다. 주소를 공유하면 읽기 권한을 공유하는 것이다. 더 막으려면 Cloudflare Access를 앞에 둔다.
-- 비공식 사용량 API(OAuth 토큰을 직접 쓰는 방식)는 쓰지 않는다. 각 도구가 공식으로 남기거나 보여 주는 값만 읽는다.
+- 보내는 것은 사용률 %, 리셋·측정 시각, 플랜 이름, 짧은 오류문뿐이다. 프롬프트, 코드, 대화, AI 계정 토큰·API 키는 읽지도 보내지도 않는다.
+- 쓰기·읽기 토큰을 나눴고, 쓰기 토큰은 Worker에 해시로만 둘 수 있다. 대시보드 쿠키에는 토큰 원문 대신 HMAC 값이 들어간다.
+- 전송은 HTTPS, 인증서 검증을 끄는 옵션은 없다.
+- 위협 모델, 토큰 다루는 법, 알려진 한계, 취약점 알리는 곳: [SECURITY.md](SECURITY.md). 데이터 흐름 전체: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## 다른 AI 도구 붙이기
 
