@@ -59,3 +59,21 @@
 
 ### 아직 확인하지 않은 것
 - 해시 저장 토큰, HMAC 쿠키, 경로 토큰 끄기는 단위 테스트와 배포 뒤 실제 호출로 확인 예정.
+
+## 2026-12-18 요금제·모델 표시 (#5)
+
+### 바꾼 것
+- 스냅숏 소스에 선택 필드 `model`(마지막에 쓴 모델), `models`(그 한도를 같이 쓰는 모델) 추가. 버전은 그대로 v1(옛 collector가 보낸 스냅숏도 그대로 받는다).
+- collector: 어댑터 옵션 `plan`(요금제 라벨), 최상위 `always_show`(숨기지 않을 소스 키).
+- Claude는 statusLine 입력의 `model.display_name`, Codex는 세션 로그 마지막 `turn_context.model`, agy는 `usage --json`의 그룹별 모델 목록.
+- Worker: 검증(문자열 길이·개수 제한, 제어 문자 제거), `/api/latest`·MCP·텍스트 줄·대시보드에 표시.
+
+### 판단 근거
+- Claude Code statusLine 문서: 입력에 `model.id`, `model.display_name`, `rate_limits.five_hour`·`seven_day`만 있다. 요금제 이름과 모델별 한도는 없다. 그래서 요금제는 설정 라벨로 받는다. 계정 파일(`~/.claude.json`)은 읽지 않는다.
+- Codex app-server 프로토콜 스키마: `account/read`의 `planType`, `model/list`, `account/rateLimits/read`의 `rateLimitsByLimitId`. 실제 무료 계정의 세션 로그는 `limit_id` `codex` 하나라 모델별 한도는 없었다.
+- 모델 이름은 공개 정보라 새로 생기는 민감 정보는 없다. 계정·이메일은 여전히 보내지 않는다.
+
+### 확인
+- 테스트: `collector` 24개, `worker` 20개 통과(Node 24.x, 26.15.1, Linux).
+- Windows 11 실기(병합 전 임시 작업 폴더, 전송 없이 `--dry-run --json`): codex `model` gpt-6-luna, agy-gemini `models` 5개(그룹 `description`의 "Models within this group: …"에서 읽음). agy `usage --json`에는 요금제 필드가 없다.
+- 설정 파일에 `providers`가 없으면 아무 어댑터도 돌지 않던 문제를 실기 점검에서 찾아, 기본 어댑터를 쓰게 고쳤다.

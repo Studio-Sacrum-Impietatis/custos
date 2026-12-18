@@ -27,6 +27,10 @@ export function renderDashboard(summary, opts) {
   const cards = summary.sources.map((s) => {
     const head = '<h2>' + escapeHtml(s.source) + (s.plan ? ' <span class="plan">' + escapeHtml(s.plan) + '</span>' : '') + '</h2>';
     const meta = '<p class="meta' + (s.stale ? ' stale' : '') + '">measured ' + escapeHtml(localTime(s.measured_at, offsetMin)) + ' (' + age(s.age_sec) + ' ago' + (s.stale ? ', stale' : '') + ')' + (s.via ? ' via ' + escapeHtml(s.via) : '') + '</p>';
+    const info = [];
+    if (s.model) info.push('last model ' + escapeHtml(s.model));
+    if (s.models) info.push('shared by ' + s.models.map(escapeHtml).join(', '));
+    const models = info.length ? '<p class="models">' + info.join(' · ') + '</p>' : '';
     if (!s.ok) return '<section class="card">' + head + meta + '<p class="err">' + escapeHtml(s.error || 'unavailable') + '</p></section>';
     const rows = s.windows.map((w) => {
       const lv = w.reset_passed ? 'muted' : level(w.left_pct, warnLeftPct);
@@ -34,7 +38,7 @@ export function renderDashboard(summary, opts) {
       const reset = w.resets_at === null ? '' : 'resets ' + escapeHtml(localTime(w.resets_at, offsetMin)) + (w.reset_passed ? ' (passed)' : '');
       return '<div class="row"><div class="label">' + escapeHtml(w.name) + '</div><div class="bar ' + lv + '"><span style="width:' + width + '%"></span></div><div class="num">' + escapeHtml(w.left_pct) + '% left</div><div class="reset">' + reset + '</div></div>';
     }).join('');
-    return '<section class="card">' + head + meta + (rows || '<p class="meta">no limit windows reported</p>') + '</section>';
+    return '<section class="card">' + head + meta + models + (rows || '<p class="meta">no limit windows reported</p>') + '</section>';
   }).join('');
   const empty = summary.sources.length ? '' : '<p>No snapshot received yet.</p>';
   const updated = summary.received_at ? 'last snapshot ' + escapeHtml(localTime(summary.received_at, offsetMin)) : '';
@@ -50,6 +54,7 @@ const CSS = [
   'header,main{max-width:720px;margin:0 auto;padding:16px}',
   'h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 4px}',
   '.plan{font-weight:400;color:var(--muted);font-size:13px}',
+  '.models{font-size:13px;margin:0 0 8px}',
   '.card{background:var(--card);border-radius:10px;padding:14px 16px;margin:0 0 12px}',
   '.meta{color:var(--muted);font-size:13px;margin:0 0 8px}.stale{color:var(--warn)}.err{color:var(--bad)}',
   '.row{display:grid;grid-template-columns:64px 1fr 80px;gap:4px 10px;align-items:center;margin:6px 0}',

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseClaudeSnapshot } from '../providers/claude.mjs';
-import { parseCodexSessionLog, parseAppServerResult } from '../providers/codex.mjs';
-import { parseAgyUsageJson } from '../providers/agy.mjs';
+import { parseCodexSessionLog, parseAppServerResult, lastCodexModel } from '../providers/codex.mjs';
+import { parseAgyUsageJson, groupModels } from '../providers/agy.mjs';
 import { parseGrokUsageJson } from '../providers/grok.mjs';
-import { collectAll, oneLine, parseArgs, isUnused, cleanError, ingestToken } from '../custos.mjs';
+import { collectAll, oneLine, parseArgs, isUnused, cleanError, ingestToken, withDefaults, DEFAULT_CONFIG } from '../custos.mjs';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -113,4 +113,44 @@ test('ingest token is read from a file before the environment variable', async (
   assert.equal(await ingestToken({ CUSTOS_INGEST_TOKEN_FILE: f, CUSTOS_INGEST_TOKEN: 'from-env' }), 'from-file');
   assert.equal(await ingestToken({ CUSTOS_INGEST_TOKEN: 'from-env' }), 'from-env');
   assert.equal(await ingestToken({}), '');
+});
+
+test('claude snapshot passes the last model through', () => {
+  const s = parseClaudeSnapshot('{"captured_at":1,"model":"Opus","seven_day":{"used_percentage":5,"resets_at":2}}');
+  assert.equal(s.model, 'Opus');
+  assert.equal(parseClaudeSnapshot('{"captured_at":1,"seven_day":{"used_percentage":5}}').model, null);
+});
+
+test('codex session log reports the model of the last turn_context', () => {
+  const lines = [
+    JSON.stringify({ timestamp: '2026-12-18T06:00:00.000Z', type: 'turn_context', payload: { model: 'old-model' } }),
+    JSON.stringify({ timestamp: '2026-12-18T07:00:00.000Z', type: 'turn_context', payload: { model: 'new-model' } }),
+    JSON.stringify({ timestamp: '2026-12-18T07:07:20.000Z', type: 'event_msg', payload: { type: 'token_count', rate_limits: { primary: { used_percent: 1, window_minutes: 43200, resets_at: 5 }, plan_type: 'free' } } }),
+  ].join('\n');
+  assert.equal(parseCodexSessionLog(lines).model, 'new-model');
+  assert.equal(lastCodexModel(['{"type":"event_msg"}']), null);
+});
+
+test('agy groups list the models that share the limit', () => {
+  assert.deepEqual(groupModels({ description: 'Models within this group: Gemini 4 Neon, Gemini 4 Carbon, Orchestrator (Neon)' }), ['Gemini 4 Neon', 'Gemini 4 Carbon', 'Orchestrator (Neon)']);
+  assert.deepEqual(groupModels({ name: 'Claude and GPT models', description: 'Models within this group: Claude Opus 5.5, Claude Sonnet 5.5', buckets: [] }), ['Claude Opus 5.5', 'Claude Sonnet 5.5']);
+  assert.deepEqual(groupModels({ models: [{ display_name: 'Claude Opus 5.5' }, 'Claude Sonnet 5.5', 7] }), ['Claude Opus 5.5', 'Claude Sonnet 5.5']);
+  assert.equal(groupModels({ name: 'x' }), null);
+});
+
+test('plan label from config and always_show override hiding', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'custos-'));
+  const f = join(dir, 'usage-latest.json');
+  writeFileSync(f, JSON.stringify({ captured_at: 1, model: 'Opus', seven_day: { used_percentage: 0, resets_at: null } }));
+  const hidden = await collectAll({ providers: [{ type: 'claude', snapshot_file: f, plan: 'Max' }] });
+  assert.equal(hidden.snapshot.sources.claude, undefined);
+  const shown = await collectAll({ always_show: ['claude'], providers: [{ type: 'claude', snapshot_file: f, plan: 'Max' }] });
+  assert.equal(shown.snapshot.sources.claude.plan, 'Max');
+  assert.equal(shown.snapshot.sources.claude.model, 'Opus');
+  assert.match(oneLine(shown.snapshot), /claude\[Max\]\{Opus\}/);
+});
+
+test('a config file without providers keeps the default providers', () => {
+  assert.deepEqual(withDefaults({ always_show: ['agy-3p'] }), { always_show: ['agy-3p'], providers: DEFAULT_CONFIG.providers });
+  assert.deepEqual(withDefaults({ providers: [{ type: 'codex' }] }).providers, [{ type: 'codex' }]);
 });

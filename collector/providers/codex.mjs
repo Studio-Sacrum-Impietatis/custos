@@ -39,6 +39,20 @@ function windowsFrom(rl, keys) {
   return out;
 }
 
+export function lastCodexModel(lines) {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].includes('turn_context')) continue;
+    let j;
+    try {
+      j = JSON.parse(lines[i]);
+    } catch {
+      continue;
+    }
+    if (j.type === 'turn_context' && j.payload && typeof j.payload.model === 'string' && j.payload.model) return j.payload.model;
+  }
+  return null;
+}
+
 export function parseCodexSessionLog(text) {
   const lines = text.split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -51,7 +65,7 @@ export function parseCodexSessionLog(text) {
     }
     const rl = j.payload && j.payload.rate_limits;
     if (!rl) continue;
-    return { ok: true, captured_at: epochFromIso(j.timestamp), plan: rl.plan_type ?? null, via: 'session-log', windows: windowsFrom(rl, ['primary', 'secondary']) };
+    return { ok: true, captured_at: epochFromIso(j.timestamp), plan: rl.plan_type ?? null, model: lastCodexModel(lines), via: 'session-log', windows: windowsFrom(rl, ['primary', 'secondary']) };
   }
   return null;
 }

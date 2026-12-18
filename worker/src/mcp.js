@@ -4,7 +4,7 @@ export const SERVER_INFO = { name: 'custos', version: '0.1.0' };
 export const TOOLS = [
   {
     name: 'get_usage',
-    description: 'Latest plan usage per AI tool (percent used and left per limit window, reset time, how old the measurement is). Read-only.',
+    description: 'Latest plan usage per AI tool (percent used and left per limit window, reset time, how old the measurement is, plan label, last model used and the models that share each limit). Read-only.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {

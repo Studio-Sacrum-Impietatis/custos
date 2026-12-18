@@ -11,6 +11,7 @@ if (rl !== null) if (rl.five_hour || rl.seven_day) {
   const snap = {
     captured_at: Math.floor(Date.now() / 1000),
     claude_version: data.version ?? null,
+    model: data.model?.display_name ?? null,
     five_hour: rl.five_hour ?? null,
     seven_day: rl.seven_day ?? null,
   };

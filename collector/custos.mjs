@@ -12,6 +12,11 @@ import command from './providers/command.mjs';
 export const PROVIDERS = { claude, codex, agy, grok, command };
 export const DEFAULT_CONFIG = { providers: [{ type: 'claude' }, { type: 'codex' }, { type: 'agy' }, { type: 'grok' }] };
 
+export function withDefaults(config) {
+  const c = config && typeof config === 'object' && !Array.isArray(config) ? config : {};
+  return Array.isArray(c.providers) ? c : { ...c, providers: DEFAULT_CONFIG.providers };
+}
+
 export function parseArgs(argv) {
   const a = { config: null, dryRun: false, json: false, quiet: false, every: 0 };
   for (let i = 0; i < argv.length; i++) {
@@ -44,6 +49,7 @@ export function cleanError(message, home = homedir()) {
 export async function collectAll(config) {
   const sources = {};
   const notes = [];
+  const alwaysShow = new Set(Array.isArray(config.always_show) ? config.always_show : []);
   for (const p of config.providers || []) {
     if (p.enabled === false) continue;
     const impl = PROVIDERS[p.type];
@@ -58,7 +64,8 @@ export async function collectAll(config) {
         continue;
       }
       for (const [k, src] of Object.entries(out.sources)) {
-        if (config.hide_unused !== false && isUnused(src)) {
+        if (src.ok && typeof p.plan === 'string' && p.plan) src.plan = p.plan;
+        if (config.hide_unused !== false && !alwaysShow.has(k) && isUnused(src)) {
           notes.push(k + ': hidden (no use in the current window)');
           continue;
         }
@@ -87,7 +94,7 @@ export function oneLine(snapshot) {
       continue;
     }
     const ws = (s.windows || []).map((w) => w.name + ' ' + Math.round(100 - w.used_pct) + '% left' + (w.resets_at ? ' (reset ' + fmtTime(w.resets_at) + ')' : ''));
-    parts.push(name + (s.plan ? '[' + s.plan + ']' : '') + ' ' + (ws.join(', ') || 'no windows') + ' @' + fmtTime(s.captured_at));
+    parts.push(name + (s.plan ? '[' + s.plan + ']' : '') + (s.model ? '{' + s.model + '}' : '') + ' ' + (ws.join(', ') || 'no windows') + ' @' + fmtTime(s.captured_at));
   }
   return parts.join(' | ') || 'no sources';
 }
@@ -114,7 +121,7 @@ async function once(args) {
   const cfgPath = args.config || process.env.CUSTOS_CONFIG || join(here, 'custos.config.json');
   let config = DEFAULT_CONFIG;
   try {
-    config = JSON.parse(await readFile(cfgPath, 'utf8'));
+    config = withDefaults(JSON.parse(await readFile(cfgPath, 'utf8')));
   } catch (e) {
     if (e.code !== 'ENOENT' || args.config) throw e;
   }

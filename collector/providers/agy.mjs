@@ -6,6 +6,25 @@ function slug(s) {
   return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 12) || 'group';
 }
 
+function nameOf(m) {
+  if (typeof m === 'string') return m;
+  if (m && typeof m === 'object') return m.display_name || m.displayName || m.label || m.name || null;
+  return null;
+}
+
+export function groupModels(g) {
+  let names = null;
+  if (Array.isArray(g.models)) names = g.models.map(nameOf);
+  else if (typeof g.description === 'string') {
+    const d = g.description;
+    const body = d.includes(':') ? d.slice(d.indexOf(':') + 1) : d;
+    names = body.split(/[,;\n]/);
+  }
+  if (!names) return null;
+  const out = names.filter((x) => typeof x === 'string').map((x) => x.trim().replace(/\.$/, '')).filter((x) => x && x.length <= 48);
+  return out.length ? out.slice(0, 12) : null;
+}
+
 export function parseAgyUsageJson(text, keyPrefix) {
   const j = JSON.parse(text);
   const groups = j && j.command && j.command.data && j.command.data.groups;
@@ -20,7 +39,7 @@ export function parseAgyUsageJson(text, keyPrefix) {
       const name = b.window || slug(b.name);
       windows.push({ name, used_pct: Math.round((1 - b.remaining_fraction) * 1000) / 10, resets_at: epochFromIso(b.reset_time), window_mins: WINDOW_MINS[name] ?? null });
     }
-    sources[keyPrefix + '-' + slug(first)] = { ok: true, captured_at: Math.floor(Date.now() / 1000), plan: null, via: 'agy usage', windows };
+    sources[keyPrefix + '-' + slug(first)] = { ok: true, captured_at: Math.floor(Date.now() / 1000), plan: null, models: groupModels(g), via: 'agy usage', windows };
   }
   return sources;
 }
