@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "bin": { "custos": "custos.mjs" },
+  "bin": {
+    "custos": "custos.mjs"
+  },
   "scripts": {
     "test": "node --test"
   },
