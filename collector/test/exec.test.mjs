@@ -63,6 +63,7 @@ test('windows commands resolve to an absolute file from absolute PATH entries on
 
 test('child processes do not inherit custos variables', () => {
   const env = childEnv({ PATH: '/bin', CUSTOS_INGEST_TOKEN: 'x', CUSTOS_INGEST_TOKEN_FILE: 'y', custos_url: 'z' }, 'win32');
-  assert.deepEqual(Object.keys(env).sort(), ['NoDefaultCurrentDirectoryInExePath', 'PATH']);
+  assert.deepEqual(Object.keys(env).sort(), ['AGY_CLI_DISABLE_AUTO_UPDATE', 'NoDefaultCurrentDirectoryInExePath', 'PATH']);
+  assert.equal(env.AGY_CLI_DISABLE_AUTO_UPDATE, 'true');
   assert.equal(childEnv({ CUSTOS_URL: 'u', HOME: '/h' }, 'linux').CUSTOS_URL, undefined);
 });
