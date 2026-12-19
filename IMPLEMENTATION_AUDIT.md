@@ -106,3 +106,23 @@ Codex·agy가 앞선 보안 결론(SECURITY.md)을 반박해 보는 검토를 �
 
 ### 확인
 - 테스트: `collector` 27개, `worker` 23개 통과(Node 24, 26.15.1). 실제 Windows 실행은 집 PC에서 확인한다.
+
+## 2026-12-19 Windows 터미널 창 깜빡임 (#11)
+
+### 원인
+- agy는 마지막 업데이트 확인(`last_check.timestamp`)이 오래되면 `agy usage --json`에서도 업데이트 확인을 한다. 이때 agy 프로세스가 두 단계 더 생기고, 마지막 프로세스가 새 콘솔을 만들어 기본 터미널(Windows Terminal) 창이 열린다. `windowsHide`는 collector가 직접 띄운 프로세스에만 적용된다.
+- `--every 300`에서는 3번에 1번(약 15분) 걸렸다. collector에는 15분 값이 없다.
+
+### 바꾼 것
+- Windows의 자식 프로세스 환경에 `AGY_CLI_DISABLE_AUTO_UPDATE=true`(agy 공식 문서의 설정)를 넣는다. 예약 작업과 실행 주기는 그대로다.
+
+### 확인
+- Windows 11, Antigravity CLI 1.6.1, 프로세스 시작 기록으로 비교:
+
+| 조건 | agy 프로세스 | 터미널 창 |
+|---|---|---|
+| 최근에 확인함 | 1개 | 없음 |
+| 확인한 지 16분 지남 | 3개 | 열림 |
+| 16분 지남 + `AGY_CLI_DISABLE_AUTO_UPDATE=true` | 1개 | 없음 |
+
+- 세 경우 모두 사용량 출력은 정상이었다.
