@@ -98,7 +98,7 @@ npx wrangler deploy
 
 ## 버전과 업데이트
 
-[Releases](https://github.com/Studio-Sacrum-Impietatis/custos/releases)에 버전별로 바뀐 점이 있다. 버전은 [유의적 버전](https://semver.org/lang/ko/)을 따르고, collector와 Worker가 같은 번호를 쓴다. 1.0 전에는 가운데 숫자가 오르면(`0.1` → `0.2`) 설정이나 형식이 바뀌었을 수 있으니 릴리스 노트를 먼저 읽는다. 쓰고 있는 버전은 `collector/package.json`의 `version`에 있다.
+[Releases](https://github.com/Studio-Sacrum-Impietatis/custos/releases)에 버전별로 바뀐 점이 있고, 쓰는 사람에게 달라진 점만 추린 글은 [패치노트](PATCH_NOTES.md)에 있다. 버전은 [유의적 버전](https://semver.org/lang/ko/)을 따르고, collector와 Worker가 같은 번호를 쓴다. 1.0 전에는 가운데 숫자가 오르면(`0.1` → `0.2`) 설정이나 형식이 바뀌었을 수 있으니 릴리스 노트를 먼저 읽는다. 쓰고 있는 버전은 `collector/package.json`의 `version`에 있다.
 
 업데이트:
 
