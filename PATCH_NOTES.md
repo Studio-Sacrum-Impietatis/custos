@@ -4,6 +4,20 @@
 
 What changed for users in each version. The full list of commits is on the [Releases](https://github.com/Studio-Sacrum-Impietatis/custos/releases) page.
 
+## 0.1.1
+
+### 갑자기 뜨는 터미널 창, 왜 뜨는지 미리 알려 줘요
+
+- **개선**: AI 에이전트가 사용량을 볼 때 `agy usage`를 직접 실행하지 않고 custos에 물어보도록 MCP 안내를 바꿨어요. agy를 직접 실행하면 Windows에서 터미널 창이 뜰 수 있거든요. Worker를 다시 배포하고 MCP를 다시 연결하면 적용돼요. ([#23](https://github.com/Studio-Sacrum-Impietatis/custos/pull/23))
+- **개선**: Windows 설치 스크립트와 README가 어떤 때 창이 뜨는지, 어떻게 끄는지 알려 줘요. ([#21](https://github.com/Studio-Sacrum-Impietatis/custos/pull/21), [#23](https://github.com/Studio-Sacrum-Impietatis/custos/pull/23))
+- **알려진 이슈**: custos가 시작할 때는 창이 한 번 떴다 사라질 수 있어요. ([#23](https://github.com/Studio-Sacrum-Impietatis/custos/pull/23))
+
+### Know why a terminal window pops up
+
+- **Improvements**: The MCP server now tells AI agents to ask custos instead of running `agy usage`, which can open a terminal window on Windows. Deploy the Worker again and reconnect the MCP server to get this. ([#23](https://github.com/Studio-Sacrum-Impietatis/custos/pull/23))
+- **Improvements**: The Windows installer and the README explain when a window can open and how to stop it. ([#21](https://github.com/Studio-Sacrum-Impietatis/custos/pull/21), [#23](https://github.com/Studio-Sacrum-Impietatis/custos/pull/23))
+- **Known issues**: A window can still flash once when custos starts. ([#23](https://github.com/Studio-Sacrum-Impietatis/custos/pull/23))
+
 ## 0.1.0
 
 ### AI 도구들의 남은 사용량을 한 화면에 모았어요
