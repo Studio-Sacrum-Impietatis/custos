@@ -69,6 +69,9 @@ export function isMissingCommand(err, platform = process.platform) {
 
 // child.kill() would end only the cmd.exe wrapper on Windows
 export function killTree(child) {
+  // a background process can hold the output open after the command itself has ended
+  child.stdout.destroy();
+  child.stderr.destroy();
   if (child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform !== 'win32') {
     child.kill();
@@ -76,8 +79,6 @@ export function killTree(child) {
   }
   const taskkill = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
   execFile(taskkill, ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {
-    child.stdout.destroy();
-    child.stderr.destroy();
     child.kill();
   });
 }
