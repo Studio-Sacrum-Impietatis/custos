@@ -87,7 +87,7 @@ custos는 두 부분이다. 사용자 PC에서 도는 **collector**가 AI 도구
 **대시보드 로그인**: `?key=<READ_TOKEN>`으로 한 번 열면 서버가 쿠키를 심고 `?key=` 없는 주소로 303을 보낸다. 쿠키 값은 `<발급 시각>.<HMAC-SHA256>`이다(키: `SESSION_KEY`, 없으면 읽기 토큰. 메시지: 읽기 토큰의 SHA-256과 발급 시각). 쿠키가 새도 토큰 원문은 드러나지 않는다. 서버는 발급 30일이 지난 쿠키를 거부하고, 읽기 토큰이나 `SESSION_KEY`를 바꾸면 모든 쿠키가 무효가 된다. 읽기 토큰은 `READ_TOKEN_SHA256`로 해시만 둘 수도 있다. 쿠키 속성 `HttpOnly; Secure; SameSite=Strict; Max-Age=30일`.
 
 **MCP**: Streamable HTTP에서 JSON 응답만 쓴다(세션 ID·SSE 없음, 배치 요청 400). `initialize`(2025-11-25, 2025-06-18, 2025-03-26), `ping`, `tools/list`, `tools/call`. 도구 두 개, 모두 읽기 전용:
-- `get_usage`: 소스·창마다 한 줄(`시각 | 소스 창 [플랜] | used % | left % | resets 시각 | stale`)과 같은 내용의 구조화 데이터.
+- `get_usage`: 소스·창마다 한 줄(`시각 | 소스 창 [플랜] | used % | left % | resets 시각 | stale`)과 같은 내용의 구조화 데이터. 서버 안내문과 도구 설명에서 AI 에이전트에게 `agy usage`를 직접 실행하지 말고 이 도구를 쓰라고 알린다(Windows에서 agy의 업데이트 확인이 창을 열 수 있다).
 - `get_history`: 최근 `days`일(1~14)을 시간당 1개로 줄인 기록, `source`로 하나만 고를 수 있다.
 
 ## 3. 무엇이 어디에 남는가

@@ -3,10 +3,12 @@ import pkg from '../package.json' with { type: 'json' };
 export const SUPPORTED_PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 export const SERVER_INFO = { name: 'custos', version: pkg.version };
 
+const AGY_NOTE = 'Call get_usage instead of running agy usage on the computer: on Windows, agy run outside custos can open a terminal window for its own update check.';
+
 export const TOOLS = [
   {
     name: 'get_usage',
-    description: 'Latest plan usage per AI tool (percent used and left per limit window, reset time, how old the measurement is, plan label, last model used and the models that share each limit). Read-only.',
+    description: 'Latest plan usage per AI tool (percent used and left per limit window, reset time, how old the measurement is, plan label, last model used and the models that share each limit). Read-only. ' + AGY_NOTE,
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -50,7 +52,7 @@ export async function handleMcp(message, tools) {
           protocolVersion,
           capabilities: { tools: { listChanged: false } },
           serverInfo: SERVER_INFO,
-          instructions: 'Read-only AI plan usage monitor. Call get_usage for the latest numbers. Values are measurements from a collector; check age_sec and stale before relying on them.',
+          instructions: 'Read-only AI plan usage monitor. Call get_usage for the latest numbers. Values are measurements from a collector; check age_sec and stale before relying on them. ' + AGY_NOTE,
         }),
       };
     }

@@ -80,6 +80,7 @@ test('mcp initialize, list, call and errors', async () => {
   assert.equal((await handleMcp({ jsonrpc: '2.0', method: 'notifications/initialized' }, tools)).status, 202);
   const list = await handleMcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, tools);
   assert.deepEqual(list.body.result.tools.map((t) => t.name), ['get_usage', 'get_history']);
+  for (const text of [init.body.result.instructions, list.body.result.tools[0].description]) assert.match(text, /instead of running agy usage/);
   const call = await handleMcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_usage', arguments: {} } }, tools);
   assert.equal(call.body.result.content[0].text, 'hi');
   assert.deepEqual(call.body.result.structuredContent, { a: 1 });
