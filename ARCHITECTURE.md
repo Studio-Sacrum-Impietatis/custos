@@ -36,7 +36,7 @@ custos는 두 부분이다. 사용자 PC에서 도는 **collector**가 AI 도구
 2. 어댑터를 위에서부터 하나씩 실행(각각 시간 제한, 기본 30초).
    - 명령이 설치돼 있지 않으면 건너뛴다. 판단: `ENOENT`, Windows는 실행 전에 `PATH`·`PATHEXT`에서 명령 파일을 찾는다(`onWindowsPath`). 실제 Windows 11에서 `cmd.exe /d /s /c`는 없는 명령에 9009가 아니라 1을 돌려주고 메시지는 언어마다 달라서, 실행 결과로는 구별할 수 없다.
    - Windows에서 명령은 `cmd.exe /d /s /c "<절대 경로> <인자>"`로 직접 부른다(`.cmd` 실행 파일 때문). 명령 이름은 `PATH`의 절대 경로 폴더에서 찾은 파일로 바꾼다(`resolveWindowsCommand`). `cmd.exe`는 현재 폴더를 `PATH`보다 먼저 찾기 때문에, 이름만 넘기면 collector를 손으로 실행한 폴더의 `agy.cmd` 같은 파일이 대신 실행될 수 있다. 인자에 `" % ! ^ & | < >`나 줄바꿈이 있으면 실행하지 않는다.
-   - 모든 자식 프로세스: 작업 폴더는 홈 폴더, 환경변수에서 `CUSTOS_*`를 빼고, Windows에서는 `NoDefaultCurrentDirectoryInExePath=1`을 넣는다.
+   - 모든 자식 프로세스: 작업 폴더는 홈 폴더, 환경변수에서 `CUSTOS_*`를 빼고, Windows에서는 `NoDefaultCurrentDirectoryInExePath=1`과 `AGY_CLI_DISABLE_AUTO_UPDATE=true`를 넣는다. 뒤의 것은 agy의 자동 업데이트 확인이 새 콘솔 창을 띄우는 것을 막는다([docs/PROVIDERS.md](docs/PROVIDERS.md)의 agy).
 3. 걸러내기:
    - **안 쓰는 AI 숨기기**(`hide_unused`, 기본 켬): 모든 창이 사용률 0%이고 리셋 시각도 없는 소스는 보내지 않는다. 지금 창에서 한 번도 안 쓴 도구라는 뜻이다. 한 번이라도 쓰면 리셋 시각이 생겨 다시 나타난다.
    - **늘 보이기**(`always_show`): 여기 적은 소스 키(예: `["agy-3p"]`)는 안 써도 숨기지 않는다. 아직 안 쓴 다른 모델 한도의 남은 양을 늘 보고 싶을 때 쓴다.

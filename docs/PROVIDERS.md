@@ -46,6 +46,8 @@ collector는 `custos.config.json`의 `providers` 배열을 위에서부터 실�
 | `groups` | 보낼 그룹 이름 목록(예: `["gemini"]`). 없으면 전부 | 없음 |
 | `command` | 실행 파일 | `agy` |
 
+Windows에서는 collector가 부르는 agy의 자동 업데이트 확인을 끈다(`AGY_CLI_DISABLE_AUTO_UPDATE=true`). 이 확인이 따로 콘솔을 만드는 프로세스를 띄워서, 약 15분마다 터미널 창이 잠깐 열렸다 닫혔다. 직접 실행하는 agy에는 영향이 없다. agy를 collector로만 쓴다면 `agy update`로 직접 업데이트한다.
+
 ## grok (Grok Build CLI, 실험)
 
 `grok usage --json`을 실행하고, 출력 안에서 `used_percent`, `remaining_fraction`, `used`/`limit` 같은 흔한 필드를 찾는다. 공식 출력 형식을 확인하지 못해서 실험 상태다. 실제 출력과 다르면 이슈로 출력 예를 보내 주면 맞춘다(계정 정보는 지우고).

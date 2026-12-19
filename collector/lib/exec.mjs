@@ -33,7 +33,11 @@ export function onWindowsPath(command, env) {
 export function childEnv(env = process.env, platform = process.platform) {
   const out = {};
   for (const [k, v] of Object.entries(env)) if (!/^CUSTOS_/i.test(k)) out[k] = v;
-  if (platform === 'win32') out.NoDefaultCurrentDirectoryInExePath = '1';
+  if (platform === 'win32') {
+    out.NoDefaultCurrentDirectoryInExePath = '1';
+    // agy's update check starts a process with its own console, which windowsHide cannot hide
+    out.AGY_CLI_DISABLE_AUTO_UPDATE = 'true';
+  }
   return out;
 }
 
