@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { processSpec, quoteWinArg, isMissingCommand, onWindowsPath, run, resolveWindowsCommand, childEnv } from '../lib/exec.mjs';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import codex from '../providers/codex.mjs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, delimiter } from 'node:path';
 
@@ -66,4 +67,45 @@ test('child processes do not inherit custos variables', () => {
   assert.deepEqual(Object.keys(env).sort(), ['AGY_CLI_DISABLE_AUTO_UPDATE', 'NoDefaultCurrentDirectoryInExePath', 'PATH']);
   assert.equal(env.AGY_CLI_DISABLE_AUTO_UPDATE, 'true');
   assert.equal(childEnv({ CUSTOS_URL: 'u', HOME: '/h' }, 'linux').CUSTOS_URL, undefined);
+});
+
+function hangingScript() {
+  const dir = mkdtempSync(join(tmpdir(), 'custos-'));
+  const script = join(dir, 'hang.mjs');
+  writeFileSync(script, "import { writeFileSync } from 'node:fs';\nwriteFileSync(process.argv[2], String(process.pid));\nsetTimeout(() => {}, 30000);\n");
+  return [script, join(dir, 'pid')];
+}
+
+async function assertGone(pidFile) {
+  const pid = Number(readFileSync(pidFile, 'utf8'));
+  const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  for (let i = 0; i < 50 && alive(); i++) await new Promise((done) => setTimeout(done, 100));
+  assert.equal(alive(), false);
+}
+
+test('a command that times out does not leave its process running', async () => {
+  const args = hangingScript();
+  const r = await run('node', args, 3000);
+  assert.equal(r.ok, false);
+  assert.equal(r.error, 'timed out');
+  await assertGone(args[1]);
+});
+
+test('a codex app-server that does not answer is ended', async () => {
+  const args = hangingScript();
+  await assert.rejects(codex.collect({ mode: 'app-server', command: 'node', app_server_args: args, timeout_ms: 3000 }), /timed out/);
+  await assertGone(args[1]);
+});
+
+test('a background process that keeps the output open does not block past the timeout', async () => {
+  const script = join(mkdtempSync(join(tmpdir(), 'custos-')), 'background.mjs');
+  writeFileSync(script, "import { spawn } from 'node:child_process';\nspawn(process.execPath, ['-e', 'setTimeout(() => {}, 12000)'], { stdio: 'inherit', detached: true, windowsHide: true }).unref();\n");
+  const start = Date.now();
+  await run('node', [script], 3000);
+  assert.ok(Date.now() - start < 8000);
+});
+test('a command that finishes returns its output', async () => {
+  const r = await run('node', ['--version'], 10000);
+  assert.equal(r.ok, true);
+  assert.equal(r.stdout.trim(), process.version);
 });

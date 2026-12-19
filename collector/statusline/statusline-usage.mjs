@@ -5,6 +5,13 @@ import { join } from 'node:path';
 let data = {};
 try { data = JSON.parse(readFileSync(0, 'utf8')); } catch {}
 
+// an idle session re-renders with the limits of its last response, so a lower value in the same window is older
+function isOlder(prev, next) {
+  if (!prev?.resets_at || !next?.resets_at) return false;
+  if (next.resets_at < prev.resets_at - 60) return true;
+  return next.resets_at <= prev.resets_at + 60 && next.used_percentage < prev.used_percentage;
+}
+
 const rl = data.rate_limits ?? null;
 if (rl !== null) if (rl.five_hour || rl.seven_day) {
   const out = join(homedir(), '.claude', 'usage-latest.json');
@@ -15,10 +22,16 @@ if (rl !== null) if (rl.five_hour || rl.seven_day) {
     five_hour: rl.five_hour ?? null,
     seven_day: rl.seven_day ?? null,
   };
-  try {
-    writeFileSync(out + '.tmp', JSON.stringify(snap));
-    renameSync(out + '.tmp', out);
-  } catch {}
+  let prev = {};
+  try { prev = JSON.parse(readFileSync(out, 'utf8')) ?? {}; } catch {}
+  // shortcut: a real drop in the same window (plan change) waits up to a day, use a per-session response time if the input gets one
+  const older = snap.captured_at - prev.captured_at < 86400 && (isOlder(prev.five_hour, snap.five_hour) || isOlder(prev.seven_day, snap.seven_day));
+  if (!older) {
+    try {
+      writeFileSync(out + '.tmp', JSON.stringify(snap));
+      renameSync(out + '.tmp', out);
+    } catch {}
+  }
 }
 
 function pct(w) {

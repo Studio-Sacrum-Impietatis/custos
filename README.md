@@ -52,7 +52,7 @@ node custos.mjs --dry-run
 
 **Claude Code**는 statusLine 스크립트가 있어야 숫자가 생긴다.
 
-1. `collector/statusline/statusline-usage.mjs`를 `~/.claude/statusline-usage.mjs`로 복사한다.
+1. `collector/statusline/statusline-usage.mjs`를 `~/.claude/statusline-usage.mjs`로 복사한다. custos를 업데이트하면 다시 복사한다.
 2. `~/.claude/settings.json`에 넣는다.
    ```json
    "statusLine": { "type": "command", "command": "node ~/.claude/statusline-usage.mjs" }
