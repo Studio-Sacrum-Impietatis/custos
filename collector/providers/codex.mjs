@@ -2,7 +2,7 @@ import { readdir, stat, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
-import { epochFromIso, windowName, processSpec } from '../lib/exec.mjs';
+import { epochFromIso, windowName, processSpec, killTree } from '../lib/exec.mjs';
 
 async function newestJsonl(dir) {
   let best = null;
@@ -88,7 +88,7 @@ function appServerRead(command, args, timeoutMs) {
       done = true;
       clearTimeout(timer);
       try { child.stdin.end(); } catch {}
-      setTimeout(() => { try { child.kill(); } catch {} }, 2000).unref();
+      setTimeout(() => killTree(child), 2000).unref();
       fn(v);
     };
     const timer = setTimeout(() => finish(reject, new Error('app-server timed out; stderr: ' + err.slice(0, 300))), timeoutMs);

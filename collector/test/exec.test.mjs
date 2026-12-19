@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { processSpec, quoteWinArg, isMissingCommand, onWindowsPath, run, resolveWindowsCommand, childEnv } from '../lib/exec.mjs';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, delimiter } from 'node:path';
 
@@ -66,4 +66,24 @@ test('child processes do not inherit custos variables', () => {
   assert.deepEqual(Object.keys(env).sort(), ['AGY_CLI_DISABLE_AUTO_UPDATE', 'NoDefaultCurrentDirectoryInExePath', 'PATH']);
   assert.equal(env.AGY_CLI_DISABLE_AUTO_UPDATE, 'true');
   assert.equal(childEnv({ CUSTOS_URL: 'u', HOME: '/h' }, 'linux').CUSTOS_URL, undefined);
+});
+
+test('a command that times out does not leave its process running', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'custos-'));
+  const script = join(dir, 'hang.mjs');
+  const pidFile = join(dir, 'pid');
+  writeFileSync(script, "import { writeFileSync } from 'node:fs';\nwriteFileSync(process.argv[2], String(process.pid));\nsetTimeout(() => {}, 30000);\n");
+  const r = await run('node', [script, pidFile], 3000);
+  assert.equal(r.ok, false);
+  assert.equal(r.error, 'timed out');
+  const pid = Number(readFileSync(pidFile, 'utf8'));
+  const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  for (let i = 0; i < 50 && alive(); i++) await new Promise((done) => setTimeout(done, 100));
+  assert.equal(alive(), false);
+});
+
+test('a command that finishes returns its output', async () => {
+  const r = await run('node', ['--version'], 10000);
+  assert.equal(r.ok, true);
+  assert.equal(r.stdout.trim(), process.version);
 });
