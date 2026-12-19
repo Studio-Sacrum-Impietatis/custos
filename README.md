@@ -88,6 +88,8 @@ npx wrangler deploy
 주기 실행:
 
 - Windows: `powershell -File collector/schedule/install-windows-task.ps1` (로그온 때 숨김으로 시작해 5분마다 보냄)
+  - **터미널 창**: 시작할 때(로그온, 다시 시작) 창이 한 번 떴다 사라질 수 있다. 그 뒤로 custos는 창을 열지 않는다.
+  - 그 뒤에도 가끔 창이 뜨면 custos 밖에서 실행한 `agy`일 수 있다. agy는 약 15분에 한 번 업데이트를 확인하면서 창을 연다. 모든 agy 실행에서 끄려면 `setx AGY_CLI_DISABLE_AUTO_UPDATE true`를 실행하고 agy를 쓰는 프로그램을 다시 연다. 대신 agy가 스스로 업데이트되지 않으니 가끔 `agy update`를 실행한다.
 - macOS·Linux: `*/5 * * * * CUSTOS_URL=... CUSTOS_INGEST_TOKEN_FILE=... node /path/to/custos/collector/custos.mjs --quiet` (crontab)
 
 ## 보기
