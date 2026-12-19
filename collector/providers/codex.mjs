@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { epochFromIso, windowName, processSpec, killTree } from '../lib/exec.mjs';
+import pkg from '../package.json' with { type: 'json' };
 
 async function newestJsonl(dir) {
   let best = null;
@@ -114,7 +115,7 @@ function appServerRead(command, args, timeoutMs) {
         }
       }
     });
-    child.stdin.write(JSON.stringify({ method: 'initialize', id: 0, params: { clientInfo: { name: 'custos', title: null, version: '0.1.0' }, capabilities: null } }) + '\n');
+    child.stdin.write(JSON.stringify({ method: 'initialize', id: 0, params: { clientInfo: { name: 'custos', title: null, version: pkg.version }, capabilities: null } }) + '\n');
   });
 }
 

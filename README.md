@@ -96,6 +96,23 @@ npx wrangler deploy
 - JSON: `GET /api/latest` (`Authorization: Bearer <READ_TOKEN>`)
 - MCP: 헤더를 넣을 수 있는 클라이언트는 `https://<worker>/mcp` + `Authorization: Bearer <READ_TOKEN>`, 못 넣는 클라이언트는 `https://<worker>/mcp/<READ_TOKEN>`을 원격 MCP 서버로 추가한다(Streamable HTTP). 도구는 `get_usage`, `get_history` 두 개, 둘 다 읽기 전용.
 
+## 버전과 업데이트
+
+[Releases](https://github.com/Studio-Sacrum-Impietatis/custos/releases)에 버전별로 바뀐 점이 있다. 버전은 [유의적 버전](https://semver.org/lang/ko/)을 따르고, collector와 Worker가 같은 번호를 쓴다. 1.0 전에는 가운데 숫자가 오르면(`0.1` → `0.2`) 설정이나 형식이 바뀌었을 수 있으니 릴리스 노트를 먼저 읽는다. 쓰고 있는 버전은 `collector/package.json`의 `version`에 있다.
+
+업데이트:
+
+```
+git fetch --tags
+git checkout <태그>
+```
+
+그다음 세 가지를 새 버전으로 맞춘다.
+
+1. `collector/statusline/statusline-usage.mjs`를 `~/.claude/`에 다시 복사한다.
+2. 주기 실행 중인 collector를 다시 시작한다(crontab이면 필요 없다).
+3. `worker/`에서 `npx wrangler deploy`를 실행한다.
+
 ## 보안
 
 - 보내는 것은 사용률 %, 리셋·측정 시각, 플랜 이름, 짧은 오류문뿐이다. 프롬프트, 코드, 대화, AI 계정 토큰·API 키는 읽지도 보내지도 않는다.

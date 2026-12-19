@@ -1,5 +1,7 @@
+import pkg from '../package.json' with { type: 'json' };
+
 export const SUPPORTED_PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26'];
-export const SERVER_INFO = { name: 'custos', version: '0.1.0' };
+export const SERVER_INFO = { name: 'custos', version: pkg.version };
 
 export const TOOLS = [
   {

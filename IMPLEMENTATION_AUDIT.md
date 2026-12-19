@@ -144,3 +144,12 @@ Codex·agy가 앞선 보안 결론(SECURITY.md)을 반박해 보는 검토를 �
 
 ### 확인
 - 테스트: `collector` 33개, `worker` 23개 통과(Windows 11, Node 26.15.1). 시간 초과와 옛 값 테스트는 고치기 전에 실패했다.
+
+## 2026-12-20 버전 관리 (#15)
+
+### 바꾼 것
+- release-please를 넣었다. main에 쌓인 커밋으로 릴리스 PR을 만들고, 그 PR을 병합하면 태그, GitHub Release, `CHANGELOG.md`가 생긴다. 첫 버전은 `v0.1.0`이다.
+- 코드에 따로 적혀 있던 버전(codex `app-server` 클라이언트 정보, MCP 서버 정보)을 `package.json`에서 읽는다. 두 `package.json`은 release-please가 같이 올린다.
+
+### 알려진 한계
+- 릴리스 PR은 GitHub Actions의 기본 토큰으로 만들어져 `test` 워크플로가 돌지 않을 수 있다. 병합 전에 main의 테스트가 통과했는지 본다.
