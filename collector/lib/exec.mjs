@@ -67,6 +67,22 @@ export function isMissingCommand(err, platform = process.platform) {
   return platform === 'win32' && err.code === 9009;
 }
 
+// child.kill() would end only the cmd.exe wrapper on Windows
+export function killTree(child) {
+  // a background process can hold the output open after the command itself has ended
+  child.stdout.destroy();
+  child.stderr.destroy();
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  if (process.platform !== 'win32') {
+    child.kill();
+    return;
+  }
+  const taskkill = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
+  execFile(taskkill, ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {
+    child.kill();
+  });
+}
+
 export function run(command, args, timeoutMs) {
   return new Promise((resolve) => {
     if (process.platform === 'win32' && !onWindowsPath(command, process.env)) {
@@ -80,17 +96,23 @@ export function run(command, args, timeoutMs) {
       resolve({ ok: false, missing: false, stdout: '', stderr: '', error: e.message });
       return;
     }
-    execFile(spec.file, spec.args, { ...spec.options, timeout: timeoutMs, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+    let timedOut = false;
+    const child = execFile(spec.file, spec.args, { ...spec.options, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+      clearTimeout(timer);
       if (isMissingCommand(err)) {
         resolve({ ok: false, missing: true, stdout: String(stdout || ''), stderr: String(stderr || ''), error: 'command not found: ' + command });
         return;
       }
       if (err) {
-        resolve({ ok: false, missing: false, stdout: String(stdout || ''), stderr: String(stderr || ''), error: err.killed ? 'timed out' : String(err.message).split('\n')[0] });
+        resolve({ ok: false, missing: false, stdout: String(stdout || ''), stderr: String(stderr || ''), error: timedOut ? 'timed out' : String(err.message).split('\n')[0] });
         return;
       }
       resolve({ ok: true, stdout: String(stdout), stderr: String(stderr) });
     });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killTree(child);
+    }, timeoutMs);
   });
 }
 
