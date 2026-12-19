@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/Studio-Sacrum-Impietatis/custos/compare/v0.1.0...v0.1.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* warn about terminal windows in the MCP texts and the Windows installer ([#23](https://github.com/Studio-Sacrum-Impietatis/custos/issues/23)) ([fea7b35](https://github.com/Studio-Sacrum-Impietatis/custos/commit/fea7b35cb6738e2674f0dfd7e8537af3c51b8c07))
+
 ## 0.1.0 (2026-12-19)
 
 
