@@ -28,7 +28,7 @@ custos는 두 부분이다. 사용자 PC에서 도는 **collector**가 AI 도구
 | `grok` (실험) | `grok usage --json` 출력 | 출력 안의 사용률 % 필드 | 계정 정보 |
 | `command` | 설정한 명령의 표준 출력 | 정해진 JSON 형식 그대로 | — |
 
-**statusLine 스크립트**(`collector/statusline/statusline-usage.mjs`): Claude Code는 응답이 올 때마다 statusLine 명령에 세션 정보를 표준 입력으로 넘긴다. 구독 플랜이면 그 안에 `rate_limits`가 있다. 스크립트는 상태줄을 그리면서 `rate_limits`만 `usage-latest.json`에 덮어쓴다(임시 파일에 쓴 뒤 이름 바꾸기). Claude Code는 새 응답이 없어도(예: 권한 모드를 바꿀 때) statusLine을 다시 실행하고, 이때 쉬던 세션은 마지막 응답 때의 옛 값을 넘긴다. 그래서 파일이 쓰인 지 하루가 안 됐고, 들어온 값의 창이 파일보다 먼저 리셋되거나 같은 창인데 사용률이 더 낮으면 쓰지 않는다. 단, 그 세션이 방금 받은 새 값이면 낮아도 쓴다(요금제 변경, 한도 상향, 이른 초기화). 새 값인지는 세션마다 마지막으로 넘긴 값을 `~/.claude/usage-sessions/`에 적어 두고 비교한다. 전에 본 세션이고, 들어온 값이 어느 세션의 마지막 값과도 다르면 새 값이다. 처음 보는 세션은 낮은 값을 쓰지 않고 적어만 둔다. Claude Code를 쓰지 않는 동안에는 이 파일이 갱신되지 않으므로 대시보드에 "stale"로 보인다. 값이 틀린 것이 아니라 마지막으로 잰 시각이 오래됐다는 뜻이다. Codex 세션 로그도 같다.
+**statusLine 스크립트**(`collector/statusline/statusline-usage.mjs`): Claude Code는 응답이 올 때마다 statusLine 명령에 세션 정보를 표준 입력으로 넘긴다. 구독 플랜이면 그 안에 `rate_limits`가 있다. 스크립트는 상태줄을 그리면서 `rate_limits`만 `usage-latest.json`에 덮어쓴다(임시 파일에 쓴 뒤 이름 바꾸기). Claude Code는 새 응답이 없어도(예: 권한 모드를 바꿀 때) statusLine을 다시 실행하고, 이때 쉬던 세션은 마지막 응답 때의 옛 값을 넘긴다. 그래서 파일이 쓰인 지 하루가 안 됐고, 들어온 값의 창이 파일보다 먼저 리셋되거나 같은 창인데 사용률이 더 낮으면 쓰지 않는다. 단, 그 세션이 방금 받은 새 값이면 낮아도 쓴다(요금제 변경, 한도 상향, 이른 초기화). 새 응답이 왔는지는 입력의 `context_window.current_usage`(마지막 API 호출의 토큰 수)로 안다. 세션마다 이 값의 해시를 `~/.claude/usage-sessions/`에 적어 두고, 전에 본 세션에서 이 값이 달라졌으면 방금 응답을 받은 것이다. 첫 응답 전과 `/compact` 뒤의 빈 값은 응답으로 치지 않는다. 처음 보는 세션은 낮은 값을 쓰지 않고 적어만 둔다. Claude Code를 쓰지 않는 동안에는 이 파일이 갱신되지 않으므로 대시보드에 "stale"로 보인다. 값이 틀린 것이 아니라 마지막으로 잰 시각이 오래됐다는 뜻이다. Codex 세션 로그도 같다.
 
 ### 1-2. 한 번 도는 순서 (`custos.mjs`)
 
@@ -95,7 +95,7 @@ custos는 두 부분이다. 사용자 PC에서 도는 **collector**가 AI 도구
 | 위치 | 내용 | 얼마나 |
 |---|---|---|
 | PC `~/.claude/usage-latest.json` | Claude 창별 사용률·리셋 시각, 측정 시각, Claude Code 버전 | 다음 응답 때 덮어씀 |
-| PC `~/.claude/usage-sessions/*.json` | 세션별 마지막 창별 사용률·리셋 시각. 파일 이름은 세션 ID의 SHA-256 앞 16자리(원래 ID는 안 남김). 보내지 않는다 | 8일 동안 안 쓰이면 다음에 새로 적을 때 지움 |
+| PC `~/.claude/usage-sessions/*.json` | 세션별 마지막 API 호출 토큰 수의 SHA-256 앞 16자리. 파일 이름은 세션 ID의 SHA-256 앞 16자리(원래 ID는 안 남김). 보내지 않는다 | 8일 동안 안 쓰이면 다음에 새로 적을 때 지움 |
 | PC 토큰 파일 또는 환경변수 | `INGEST_TOKEN` | 사용자가 지울 때까지 |
 | 전송 중 | 스냅숏 JSON(사용률 %, 리셋·측정 시각, 플랜 이름, `via`, 짧은 오류문) | HTTPS |
 | Cloudflare KV | 위 스냅숏 | `RETENTION_DAYS` 뒤 자동 삭제 |
