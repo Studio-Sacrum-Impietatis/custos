@@ -10,7 +10,8 @@ import grok from './providers/grok.mjs';
 import command from './providers/command.mjs';
 
 export const PROVIDERS = { claude, codex, agy, grok, command };
-export const DEFAULT_CONFIG = { providers: [{ type: 'claude' }, { type: 'codex' }, { type: 'agy' }, { type: 'grok' }] };
+// only providers that read local files: agy and grok query the account on every cycle, so the user has to choose them
+export const DEFAULT_CONFIG = { providers: [{ type: 'claude' }, { type: 'codex' }] };
 
 export function withDefaults(config) {
   const c = config && typeof config === 'object' && !Array.isArray(config) ? config : {};

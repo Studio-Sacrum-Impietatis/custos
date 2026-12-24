@@ -1,6 +1,16 @@
 # 어댑터(provider)
 
-collector는 `custos.config.json`의 `providers` 배열을 위에서부터 실행한다. 파일이 없거나 파일에 `providers`가 없으면 `claude`, `codex`, `agy`, `grok`을 기본 옵션으로 돌린다. 명령이 설치돼 있지 않은 도구는 건너뛴다.
+collector는 `custos.config.json`의 `providers` 배열을 위에서부터 실행한다. 파일이 없거나 파일에 `providers`가 없으면 `claude`, `codex`를 기본 옵션으로 돌린다. 명령이 설치돼 있지 않은 도구는 건너뛴다.
+
+도구의 명령을 실행하는 횟수(5분마다 돌 때)
+
+| 어댑터 | 사용량을 읽는 곳 | 명령 실행 |
+|---|---|---|
+| `claude` | 이 PC의 파일 | 요금제 이름만, collector를 켤 때와 그 뒤 하루 한 번 |
+| `codex`(`session-log`) | 이 PC의 파일 | 없음 |
+| `codex`(`app-server`), `agy`, `grok` | 도구의 명령 | 돌 때마다(하루 최대 288번) |
+
+`agy`와 `grok`은 돌 때마다 계정의 사용량을 조회하므로 기본으로 켜지 않는다. 쓰려면 `providers`에 직접 넣는다. 짧은 간격의 자동 조회를 도구의 약관이 허용하는지는 직접 확인하고, `--every`를 늘리면 횟수가 준다.
 
 최상위 옵션 `hide_unused`(기본 `true`): 모든 창이 사용률 0%이고 리셋 시각이 없는 소스는 보내지 않는다. 지금 창에서 쓰지 않은 도구를 대시보드에서 빼려는 것이다. 쓰기 시작하면 리셋 시각이 생겨 다시 나타난다. 끄려면 `"hide_unused": false`.
 
@@ -35,7 +45,7 @@ collector는 `custos.config.json`의 `providers` 배열을 위에서부터 실�
 
 창: `5h`(rate_limits.five_hour), `weekly`(rate_limits.seven_day). Claude Code가 보내지 않은 창은 빠진다. `model`은 statusLine 입력의 `model.display_name`(마지막에 쓴 모델)이다. statusLine에는 요금제 이름이 없다.
 
-`plan`은 공식 명령 `claude auth status --json`에서 읽는다(토큰을 쓰지 않는다). `planTier`가 `max_5x`면 `Max`, `max_20x`면 `Ultra`이고, 그 밖에는 `subscriptionType`으로 `Pro`·`Team`·`Enterprise`를 정한다. `planTier`가 없는 버전에서는 Max와 Ultra를 구분할 수 없어서 비워 둔다. 명령이 없거나 모르는 값이 와도 추측하지 않고 비운다. 이 출력에는 이메일과 조직 이름도 있지만 두 필드만 읽고 나머지는 버린다.
+`plan`은 공식 명령 `claude auth status --json`에서 읽는다(토큰을 쓰지 않는다). collector를 켤 때 한 번, 그 뒤에는 하루 한 번만 실행하고, 실패해도 하루 뒤에 다시 읽는다. 그래서 요금제를 바꾸면 이름은 최대 하루 늦게 바뀐다. 바로 바꾸려면 collector를 다시 시작한다. 사용률은 실행할 때마다 갱신된다. `planTier`가 `max_5x`면 `Max`, `max_20x`면 `Ultra`이고, 그 밖에는 `subscriptionType`으로 `Pro`·`Team`·`Enterprise`를 정한다. `planTier`가 없는 버전에서는 Max와 Ultra를 구분할 수 없어서 비워 둔다. 명령이 없거나 모르는 값이 와도 추측하지 않고 비운다. 이 출력에는 이메일과 조직 이름도 있지만 두 필드만 읽고 나머지는 버린다.
 
 ## codex
 
@@ -51,6 +61,8 @@ collector는 `custos.config.json`의 `providers` 배열을 위에서부터 실�
 
 ## agy (Antigravity CLI)
 
+기본으로 꺼져 있다. `providers`에 `{ "type": "agy" }`를 넣으면 켜진다.
+
 `agy usage --json`의 `command.data.groups[].buckets[]`를 읽는다. 모델 그룹마다 소스 하나를 만든다(`agy-gemini`, `agy-3p` 등). `remaining_fraction`을 사용률로 바꾼다. 리셋 시각이 없는 창은 아직 쓰지 않은 창이다. 그룹에 모델 목록(`models` 배열 또는 `description` 글)이 있으면 `models`로 보낸다(이 한도를 같이 쓰는 모델).
 
 | 옵션 | 뜻 | 기본 |
@@ -61,6 +73,8 @@ collector는 `custos.config.json`의 `providers` 배열을 위에서부터 실�
 Windows에서는 collector가 부르는 agy의 자동 업데이트 확인을 끈다(`AGY_CLI_DISABLE_AUTO_UPDATE=true`). 이 확인이 따로 콘솔을 만드는 프로세스를 띄워서, 약 15분마다 터미널 창이 잠깐 열렸다 닫혔다. 직접 실행하는 agy에는 영향이 없다. agy를 collector로만 쓴다면 `agy update`로 직접 업데이트한다.
 
 ## grok (Grok Build CLI, 실험)
+
+기본으로 꺼져 있다. `providers`에 `{ "type": "grok" }`을 넣으면 켜진다.
 
 `grok usage --json`을 실행하고, 출력 안에서 `used_percent`, `remaining_fraction`, `used`/`limit` 같은 흔한 필드를 찾는다. 공식 출력 형식을 확인하지 못해서 실험 상태다. 실제 출력과 다르면 이슈로 출력 예를 보내 주면 맞춘다(계정 정보는 지우고).
 
