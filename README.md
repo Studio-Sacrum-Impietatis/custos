@@ -33,7 +33,7 @@ PC (collector)  --POST /ingest-->  Cloudflare Worker + KV  <--GET /--  브라우
 서버 없이 collector만 써도 된다. `node collector/custos.mjs`는 지금 값을 한 줄로 출력한다.
 
 ```
-claude[subscription] weekly 64% left (reset 01-08 12:00) @01-05 10:12 | codex[plus] 5h 88% left (reset 01-05 13:40), weekly 71% left (reset 01-09 09:00) @01-05 10:05 | agy-gemini weekly 52% left (reset 01-07 16:11), 5h 90% left (reset 01-05 14:50) @01-05 10:15
+claude[Max] weekly 64% left (reset 01-08 12:00) @01-05 10:12 | codex[plus] 5h 88% left (reset 01-05 13:40), weekly 71% left (reset 01-09 09:00) @01-05 10:05 | agy-gemini weekly 52% left (reset 01-07 16:11), 5h 90% left (reset 01-05 14:50) @01-05 10:15
 ```
 
 ## 설치
@@ -59,7 +59,7 @@ node custos.mjs --dry-run
    ```
 3. Claude Code 대화형 세션에서 응답을 한 번 받으면 `~/.claude/usage-latest.json`이 생긴다.
 
-이 값은 claude.ai Pro·Max·Ultra 구독에서만 오고, 세션의 첫 응답 뒤에 온다. 한도는 계정 공통이라 다른 기기나 웹에서 쓴 양도 들어 있지만, 파일은 이 PC의 대화형 세션이 응답을 받을 때만 갱신된다. 이미 statusLine을 쓰고 있다면 그 스크립트에 `rate_limits` 저장 부분만 옮겨 넣으면 된다.
+이 값은 claude.ai Pro·Max·Ultra 구독에서만 오고, 세션의 첫 응답 뒤에 온다. 한도는 계정 공통이라 다른 기기나 웹에서 쓴 양도 들어 있지만, 파일은 이 PC의 대화형 세션이 응답을 받을 때만 갱신된다. 요금제 이름은 Claude Code에서 자동으로 읽으므로 적을 필요가 없다. 이미 statusLine을 쓰고 있다면 그 스크립트에 `rate_limits` 저장 부분만 옮겨 넣으면 된다.
 
 ### 2. Worker (Cloudflare 무료 플랜으로 충분)
 
