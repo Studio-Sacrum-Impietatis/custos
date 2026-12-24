@@ -17,8 +17,10 @@ function machine(previous) {
   if (previous) writeFileSync(file, typeof previous === 'string' ? previous : JSON.stringify(previous));
   return {
     sessions: join(home, '.claude', 'usage-sessions'),
-    render(rate_limits, session_id) {
-      const r = spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify({ session_id, rate_limits }), env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8' });
+    // calls: how many responses the session has had, 0 for none
+    render(rate_limits, session_id, calls = 0) {
+      const current_usage = calls ? { input_tokens: 3, output_tokens: 10 * calls, cache_read_input_tokens: 1000 * calls } : null;
+      const r = spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify({ session_id, rate_limits, context_window: { current_usage } }), env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8' });
       assert.equal(r.status, 0, r.stderr);
       return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
     },
@@ -48,40 +50,58 @@ test('newer usage, a new window and a day-old file are written', () => {
 test('a real drop in the same window is written on the next response', () => {
   const weekly = now + 300000;
   const pc = machine();
-  pc.render({ seven_day: win(99, weekly) }, 'a');
-  assert.equal(weeklyUsed(pc.render({ seven_day: win(40, weekly) }, 'a')), 40);
-  assert.equal(weeklyUsed(pc.render({ seven_day: win(41, weekly) }, 'a')), 41);
+  pc.render({ seven_day: win(99, weekly) }, 'a', 1);
+  assert.equal(weeklyUsed(pc.render({ seven_day: win(40, weekly) }, 'a', 2)), 40);
+  assert.equal(weeklyUsed(pc.render({ seven_day: win(41, weekly) }, 'a', 3)), 41);
 });
 
 test('a session that starts after the drop reports it with its first response', () => {
   const weekly = now + 300000;
   const pc = machine();
-  pc.render({ seven_day: win(99, weekly) }, 'a');
+  pc.render({ seven_day: win(99, weekly) }, 'a', 1);
   pc.render(undefined, 'b');
-  assert.equal(weeklyUsed(pc.render({ seven_day: win(40, weekly) }, 'b')), 40);
+  assert.equal(weeklyUsed(pc.render({ seven_day: win(40, weekly) }, 'b', 1)), 40);
+});
+
+test('several sessions with the same number do not block the drop', () => {
+  const weekly = now + 300000;
+  const drop = { seven_day: win(36, weekly) };
+  const pc = machine({ captured_at: now - 60000, seven_day: win(99, weekly) });
+  assert.equal(weeklyUsed(pc.render(drop, 'open before the update', 5)), 99);
+  assert.equal(weeklyUsed(pc.render(drop, 'also open before', 7)), 99);
+  pc.render(undefined, 'new');
+  assert.equal(weeklyUsed(pc.render(drop, 'new', 1)), 36);
+
+  const other = machine({ captured_at: now - 60000, seven_day: win(99, weekly) });
+  other.render(drop, 'open before the update', 5);
+  assert.equal(weeklyUsed(other.render(drop, 'open before the update', 6)), 36, 'same number, but a new response');
 });
 
 test('idle sessions cannot bring old numbers back', () => {
   const weekly = now + 300000;
+  const old = { five_hour: win(20, now + 3000), seven_day: win(60, weekly) };
   const pc = machine();
-  pc.render({ five_hour: win(20, now + 3000), seven_day: win(60, weekly) }, 'idle');
-  pc.render({ seven_day: win(79, weekly) }, 'busy');
-  pc.render({ seven_day: win(80, weekly) }, 'busy');
-  assert.equal(weeklyUsed(pc.render({ five_hour: win(20, now + 3000), seven_day: win(60, weekly) }, 'idle')), 80);
-  assert.equal(weeklyUsed(pc.render({ seven_day: win(60, weekly) }, 'idle')), 80, 'its 5h window was reset');
-  assert.equal(weeklyUsed(pc.render({ seven_day: win(50, weekly) }, 'never seen')), 80, 'open since before the update');
-  pc.render(undefined, 'resumed');
-  assert.equal(weeklyUsed(pc.render({ seven_day: win(60, weekly) }, 'resumed')), 80, 'the idle session switched to another conversation');
+  pc.render(old, 'idle', 1);
+  pc.render({ seven_day: win(79, weekly) }, 'busy', 1);
+  pc.render({ seven_day: win(80, weekly) }, 'busy', 2);
+  assert.equal(weeklyUsed(pc.render(old, 'idle', 1)), 80);
+  assert.equal(weeklyUsed(pc.render({ seven_day: win(60, weekly) }, 'idle', 1)), 80, 'its 5h window was reset');
+  assert.equal(weeklyUsed(pc.render(old, 'idle')), 80, 'after /compact');
+  assert.equal(weeklyUsed(pc.render(old, 'idle', 1)), 80, 'the counts came back');
+  assert.equal(weeklyUsed(pc.render({ seven_day: win(50, weekly) }, 'never seen', 1)), 80, 'open since before the update');
+  pc.render(undefined, 'resumed', 4);
+  assert.equal(weeklyUsed(pc.render(old, 'resumed', 4)), 80, 'the idle session switched to another conversation');
+  assert.equal(weeklyUsed(pc.render(old, 'cleared')), 80, 'the idle session was cleared');
 });
 
 test('session notes hold no session ID and are removed after 8 days', () => {
   const pc = machine();
-  pc.render({ seven_day: win(5, now + 300000) }, 'session-1');
+  pc.render({ seven_day: win(5, now + 300000) }, 'session-1', 1);
   const [name] = readdirSync(pc.sessions);
   assert.match(name, /^[0-9a-f]{16}\.json$/);
-  assert.doesNotMatch(readFileSync(join(pc.sessions, name), 'utf8'), /session-1/);
+  assert.match(readFileSync(join(pc.sessions, name), 'utf8'), /^\{"last_call":"[0-9a-f]{16}"\}$/);
   utimesSync(join(pc.sessions, name), now - 9 * 86400, now - 9 * 86400);
-  pc.render({ seven_day: win(6, now + 300000) }, 'session-2');
+  pc.render({ seven_day: win(6, now + 300000) }, 'session-2', 1);
   assert.equal(readdirSync(pc.sessions).length, 1);
   assert.ok(!readdirSync(pc.sessions).includes(name));
 });

@@ -13,36 +13,33 @@ function isOlder(prev, next) {
   return next.resets_at <= prev.resets_at + 60 && next.used_percentage < prev.used_percentage;
 }
 
-// Claude Code sends the same windows again when nothing was answered, minus the ones that have been reset since
-function isRepeat(limits, seen) {
-  return ['five_hour', 'seven_day'].every((k) => !limits[k] || (limits[k].used_percentage === seen?.[k]?.used_percentage && limits[k].resets_at === seen[k].resets_at));
-}
+const shortHash = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 
-// true when this session was seen before and its limits are new, so they come from a response it just got
-function gotNewLimits(sessionId, limits) {
+// true when this session got a response since its last render: the token counts of its last API call have changed
+function gotResponse(sessionId, lastCall) {
   if (typeof sessionId !== 'string' || !sessionId) return false;
   const dir = join(homedir(), '.claude', 'usage-sessions');
-  const own = createHash('sha256').update(sessionId).digest('hex').slice(0, 16) + '.json';
-  const seen = new Map();
+  const file = join(dir, shortHash(sessionId) + '.json');
+  let seen;
+  try { seen = JSON.parse(readFileSync(file, 'utf8')).last_call; } catch {}
+  // the counts are empty before the first response and after /compact
+  const empty = !Object.values(lastCall ?? {}).some((v) => typeof v === 'number' && v > 0);
+  const now = empty ? seen ?? null : shortHash(JSON.stringify(lastCall));
   try {
     mkdirSync(dir, { recursive: true });
-    for (const name of readdirSync(dir).filter((n) => /^[0-9a-f]{16}\.json$/.test(n))) {
-      const file = join(dir, name);
-      try {
-        // no window lasts longer than 7 days, so older entries cannot be repeated
-        if (Date.now() - statSync(file).mtimeMs > 8 * 86400000) unlinkSync(file);
-        else seen.set(name, JSON.parse(readFileSync(file, 'utf8')));
-      } catch {}
+    if (seen === undefined) for (const name of readdirSync(dir).filter((n) => /^[0-9a-f]{16}\.json$/.test(n))) {
+      // no window lasts longer than 7 days, so an older session has no limits left to repeat
+      if (Date.now() - statSync(join(dir, name)).mtimeMs > 8 * 86400000) unlinkSync(join(dir, name));
     }
-    writeFileSync(join(dir, own), JSON.stringify({ five_hour: limits?.five_hour ?? null, seven_day: limits?.seven_day ?? null }));
+    writeFileSync(file, JSON.stringify({ last_call: now }));
   } catch {
     return false;
   }
-  return limits !== null && seen.has(own) && ![...seen.values()].some((s) => isRepeat(limits, s));
+  return seen !== undefined && now !== seen;
 }
 
 const rl = data.rate_limits ?? null;
-const fresh = gotNewLimits(data.session_id, rl);
+const fresh = gotResponse(data.session_id, data.context_window?.current_usage);
 if (rl !== null) if (rl.five_hour || rl.seven_day) {
   const out = join(homedir(), '.claude', 'usage-latest.json');
   const snap = {
