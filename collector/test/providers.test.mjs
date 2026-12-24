@@ -5,7 +5,7 @@ import { parseCodexSessionLog, parseAppServerResult, lastCodexModel } from '../p
 import { parseAgyUsageJson, groupModels } from '../providers/agy.mjs';
 import { parseGrokUsageJson } from '../providers/grok.mjs';
 import { collectAll, oneLine, parseArgs, isUnused, cleanError, ingestToken, withDefaults, DEFAULT_CONFIG, checkUrl } from '../custos.mjs';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -167,6 +167,46 @@ test('plan label from config and always_show override hiding', async () => {
   assert.equal(shown.snapshot.sources.claude.plan, 'Max (set by hand)');
   assert.equal(shown.snapshot.sources.claude.model, 'Opus');
   assert.match(oneLine(shown.snapshot), /claude\[Max \(set by hand\)\]\{Opus\}/);
+});
+
+test('claude reads the plan name at start and then once a day', { skip: process.platform === 'win32' }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'custos-'));
+  const f = join(dir, 'usage-latest.json');
+  const calls = join(dir, 'calls');
+  const fake = (name, body) => {
+    const p = join(dir, name);
+    writeFileSync(p, '#!/bin/sh\necho x >> "' + calls + '"\n' + body + '\n');
+    chmodSync(p, 0o755);
+    return p;
+  };
+  const count = () => readFileSync(calls, 'utf8').trim().split('\n').length;
+  const collect = async (command, used) => {
+    writeFileSync(f, JSON.stringify({ captured_at: 1, seven_day: { used_percentage: used, resets_at: 2 } }));
+    return (await claude.collect({ snapshot_file: f, command })).sources.claude;
+  };
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
+
+  const ok = fake('claude-ok', `echo '{"planTier":"max_5x"}'`);
+  for (let i = 0; i < 288; i++) {
+    const s = await collect(ok, i % 100);
+    assert.equal(s.plan, 'Max');
+    assert.equal(s.windows[0].used_pct, i % 100, 'usage still updates every cycle');
+    t.mock.timers.tick(5 * 60 * 1000 - 1);
+  }
+  assert.equal(count(), 1);
+  fake('claude-ok', `echo '{"planTier":"max_20x"}'`);
+  t.mock.timers.tick(288);
+  assert.equal((await collect(ok, 1)).plan, 'Ultra');
+  assert.equal(count(), 2);
+
+  const failing = fake('claude-failing', 'exit 1');
+  for (let i = 0; i < 3; i++) assert.equal((await collect(failing, 1)).plan, null);
+  assert.equal(count(), 3, 'a failed read is not retried every cycle');
+});
+
+test('default providers read local files only', () => {
+  assert.deepEqual(DEFAULT_CONFIG.providers, [{ type: 'claude' }, { type: 'codex' }]);
+  for (const c of [null, [], {}, { providers: 'agy' }]) assert.deepEqual(withDefaults(c).providers, DEFAULT_CONFIG.providers);
 });
 
 test('a config file without providers keeps the default providers', () => {

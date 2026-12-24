@@ -25,6 +25,20 @@ export function parseClaudeSnapshot(text) {
   return { ok: true, captured_at: typeof s.captured_at === 'number' ? s.captured_at : null, plan: null, model, via: 'statusline', windows };
 }
 
+const PLAN_TTL_MS = 24 * 60 * 60 * 1000;
+const planReads = new Map();
+
+// a failed read also waits a day: the command can contact the account service, so it must not run every cycle
+async function readPlan(command, timeoutMs) {
+  const last = planReads.get(command);
+  if (last && Date.now() - last.at < PLAN_TTL_MS) return last.plan;
+  const read = { at: Date.now(), plan: null };
+  planReads.set(command, read);
+  const r = await run(command, ['auth', 'status', '--json'], timeoutMs);
+  if (r.ok) read.plan = parseClaudePlan(r.stdout);
+  return read.plan;
+}
+
 export default {
   type: 'claude',
   async collect(opts) {
@@ -37,8 +51,7 @@ export default {
       throw e;
     }
     const source = parseClaudeSnapshot(text);
-    const r = await run(opts.command || 'claude', ['auth', 'status', '--json'], opts.timeout_ms || 30000);
-    if (r.ok) source.plan = parseClaudePlan(r.stdout);
+    source.plan = await readPlan(opts.command || 'claude', opts.timeout_ms || 30000);
     return { sources: { [opts.key || 'claude']: source } };
   },
 };

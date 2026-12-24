@@ -13,8 +13,8 @@ Claude, Gemini, Codex를 같이 굴리다 보면 "어느 쪽 한도가 남았나
 | Claude Code (구독) | statusLine 입력의 `rate_limits`를 파일로 남긴 것 | 없음 | 동작 확인 |
 | Codex CLI | 세션 로그(`~/.codex/sessions`)의 마지막 `rate_limits` | 없음 | 동작 확인 |
 | Codex CLI (실시간) | `codex app-server`의 `account/rateLimits/read` | 없음 | 실험 |
-| Antigravity CLI (`agy`) | `agy usage --json` | 없음 | 동작 확인 |
-| Grok Build CLI | `grok usage --json` | 없음 | 실험 (출력 형식 미확인) |
+| Antigravity CLI (`agy`) | `agy usage --json` | 없음 | 동작 확인, 설정에서 켜야 함 |
+| Grok Build CLI | `grok usage --json` | 없음 | 실험 (출력 형식 미확인), 설정에서 켜야 함 |
 | 그 밖의 도구 | JSON을 출력하는 아무 명령 (`command` 어댑터) | 도구에 따라 | - |
 
 "동작 확인"은 Windows 11에서 그 값이 실제로 나오는 것을 확인했다는 뜻이다. 다른 OS는 경로만 다르고 같은 방식이지만 아직 확인하지 않았다. README의 예시 숫자는 설명용이다.
@@ -48,7 +48,7 @@ cd custos/collector
 node custos.mjs --dry-run
 ```
 
-쓰지 않는 도구는 건너뛴다(명령이 없으면 `skipped`). 어댑터를 고르거나 옵션을 바꾸려면 `custos.config.example.json`을 `custos.config.json`으로 복사해 고친다. 옵션은 [docs/PROVIDERS.md](docs/PROVIDERS.md).
+기본으로 Claude Code와 Codex CLI만 읽는다. Antigravity와 Grok은 돌 때마다 계정의 사용량을 조회하므로 설정에 직접 넣어야 켜진다. 명령이 설치돼 있지 않은 도구는 건너뛴다(`skipped`). 어댑터를 고르거나 옵션을 바꾸려면 `custos.config.example.json`을 `custos.config.json`으로 복사해 고친다. 옵션은 [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
 **Claude Code**는 statusLine 스크립트가 있어야 숫자가 생긴다.
 
@@ -90,7 +90,7 @@ npx wrangler deploy
 - Windows: `powershell -File collector/schedule/install-windows-task.ps1` (로그온 때 숨김으로 시작해 5분마다 보냄)
   - **터미널 창**: 시작할 때(로그온, 다시 시작) 창이 한 번 떴다 사라질 수 있다. 그 뒤로 custos는 창을 열지 않는다.
   - 그 뒤에도 가끔 창이 뜨면 custos 밖에서 실행한 `agy`일 수 있다. agy는 약 15분에 한 번 업데이트를 확인하면서 창을 연다. 모든 agy 실행에서 끄려면 `setx AGY_CLI_DISABLE_AUTO_UPDATE true`를 실행하고 agy를 쓰는 프로그램을 다시 연다. 대신 agy가 스스로 업데이트되지 않으니 가끔 `agy update`를 실행한다.
-- macOS·Linux: `*/5 * * * * CUSTOS_URL=... CUSTOS_INGEST_TOKEN_FILE=... node /path/to/custos/collector/custos.mjs --quiet` (crontab)
+- macOS·Linux: `@reboot CUSTOS_URL=... CUSTOS_INGEST_TOKEN_FILE=... node /path/to/custos/collector/custos.mjs --quiet --every 300` (crontab, PC를 켤 때 시작해 5분마다 보냄). `*/5`로 매번 새로 실행하면 Claude 요금제 이름도 매번 다시 읽는다.
 
 ## 보기
 
@@ -112,7 +112,7 @@ git checkout <태그>
 그다음 세 가지를 새 버전으로 맞춘다.
 
 1. `collector/statusline/statusline-usage.mjs`를 `~/.claude/`에 다시 복사한다.
-2. 주기 실행 중인 collector를 다시 시작한다(crontab이면 필요 없다).
+2. 주기 실행 중인 collector를 다시 시작한다.
 3. `worker/`에서 `npx wrangler deploy`를 실행한다.
 
 ## 보안

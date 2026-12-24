@@ -1,10 +1,9 @@
 {
   "hide_unused": true,
-  "always_show": ["agy-3p"],
   "providers": [
     { "type": "claude" },
     { "type": "codex", "mode": "session-log" },
-    { "type": "agy" },
+    { "type": "agy", "enabled": false },
     { "type": "grok", "enabled": false },
     { "type": "command", "key": "my-tool", "command": "my-usage-cli", "args": ["--json"], "enabled": false }
   ]
