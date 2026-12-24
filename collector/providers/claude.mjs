@@ -1,6 +1,20 @@
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { run } from '../lib/exec.mjs';
+
+const PLANS = { max_5x: 'Max', max_20x: 'Ultra', pro: 'Pro', team: 'Team', enterprise: 'Enterprise' };
+
+// the output also holds the account email and organization: take the plan and nothing else
+export function parseClaudePlan(text) {
+  try {
+    const s = JSON.parse(text);
+    // subscriptionType is "max" for both Max and Ultra, only planTier tells them apart
+    return PLANS[s.planTier] ?? PLANS[s.subscriptionType] ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export function parseClaudeSnapshot(text) {
   const s = JSON.parse(text);
@@ -22,6 +36,11 @@ export default {
       if (e.code === 'ENOENT') return { sources: { [opts.key || 'claude']: { ok: false, via: 'statusline', error: 'no statusline snapshot yet; install the statusline script and send one message' } } };
       throw e;
     }
-    return { sources: { [opts.key || 'claude']: parseClaudeSnapshot(text) } };
+    const source = parseClaudeSnapshot(text);
+    if (!opts.plan) {
+      const r = await run(opts.command || 'claude', ['auth', 'status', '--json'], opts.timeout_ms || 30000);
+      source.plan = (r.ok && parseClaudePlan(r.stdout)) || source.plan;
+    }
+    return { sources: { [opts.key || 'claude']: source } };
   },
 };

@@ -21,7 +21,7 @@ custos는 두 부분이다. 사용자 PC에서 도는 **collector**가 AI 도구
 
 | 소스 | 읽는 곳 | 읽는 값 | 읽지 않는 것 |
 |---|---|---|---|
-| `claude` | `~/.claude/usage-latest.json` (statusLine 스크립트가 씀) | `five_hour`, `seven_day`의 `used_percentage`, `resets_at`, 마지막에 쓴 모델 이름(`model.display_name`) | `~/.claude/.credentials.json`, 대화 내용. 세션 ID는 statusLine 스크립트가 세션을 구분하는 데만 쓰고 원문을 남기거나 보내지 않는다 |
+| `claude` | `~/.claude/usage-latest.json` (statusLine 스크립트가 씀) | `five_hour`, `seven_day`의 `used_percentage`, `resets_at`, 마지막에 쓴 모델 이름(`model.display_name`). 요금제는 `claude auth status --json`의 `planTier`, `subscriptionType` | `~/.claude/.credentials.json`, 대화 내용, `claude auth status`가 함께 내주는 이메일·조직(출력에 있지만 버린다). 세션 ID는 statusLine 스크립트가 세션을 구분하는 데만 쓰고 원문을 남기거나 보내지 않는다 |
 | `codex` | `~/.codex/sessions/**/*.jsonl` 중 가장 최근 파일 | 마지막 `token_count` 이벤트의 `rate_limits`(창별 `used_percent`, `window_minutes`, `resets_at`, `plan_type`), 마지막 `turn_context`의 `model` | `~/.codex/auth.json`, 대화 내용(파일을 읽지만 `rate_limits` 줄 말고는 버린다) |
 | `codex` (`mode: app-server`) | `codex app-server`를 잠깐 띄워 JSON-RPC `account/rateLimits/read` 한 번 | 같은 값, 공식 프로토콜 | 다른 요청은 보내지 않는다 |
 | `agy-<그룹>` | `agy usage --json` 출력 | 모델 그룹별 `remaining_fraction`, `reset_time`, 그 한도를 같이 쓰는 모델 이름 | 계정 정보 |
@@ -41,7 +41,7 @@ custos는 두 부분이다. 사용자 PC에서 도는 **collector**가 AI 도구
    - **안 쓰는 AI 숨기기**(`hide_unused`, 기본 켬): 모든 창이 사용률 0%이고 리셋 시각도 없는 소스는 보내지 않는다. 지금 창에서 한 번도 안 쓴 도구라는 뜻이다. 한 번이라도 쓰면 리셋 시각이 생겨 다시 나타난다.
    - **늘 보이기**(`always_show`): 여기 적은 소스 키(예: `["agy-3p"]`)는 안 써도 숨기지 않는다. 아직 안 쓴 다른 모델 한도의 남은 양을 늘 보고 싶을 때 쓴다.
    - `agy`는 `groups`로 보고 싶은 모델 그룹만 고를 수 있다(예: `["gemini"]`).
-   - **요금제 라벨**(어댑터 옵션 `plan`): 도구가 요금제를 알려 주지 않으면(Claude는 Pro·Max·Ultra를 구분하지 않고, agy는 요금제를 내주지 않는다) 설정에 적은 이름을 `plan`으로 보낸다. 도구가 보낸 값보다 설정이 우선한다.
+   - **요금제 라벨**(어댑터 옵션 `plan`): Claude는 `claude auth status --json`에서, Codex는 세션 로그에서 읽는다. 도구가 요금제를 알려 주지 않으면(agy) 설정에 적은 이름을 `plan`으로 보낸다. 도구가 보낸 값보다 설정이 우선한다.
    - 끄고 싶은 어댑터는 `"enabled": false`.
 4. 실패 처리: 어댑터가 실패하면 그 소스만 `{ ok: false, error }`로 보낸다. 오류문은 첫 줄만, 160자까지, 홈 폴더 경로는 `~`로 바꾸고, 명령의 stderr는 빼고 보낸다. stderr 전문은 `--quiet`가 아닐 때 PC 화면에만 찍힌다.
 5. 출력: 한 줄 요약(또는 `--json`).

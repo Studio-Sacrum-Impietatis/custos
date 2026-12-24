@@ -22,8 +22,11 @@ collector는 `custos.config.json`의 `providers` 배열을 위에서부터 실�
 | 키 | 뜻 | 기본 |
 |---|---|---|
 | `snapshot_file` | statusLine 스크립트가 쓰는 파일 | `~/.claude/usage-latest.json` |
+| `command` | 요금제 이름을 읽을 때 실행할 명령 | `claude` |
 
-창: `5h`(rate_limits.five_hour), `weekly`(rate_limits.seven_day). Claude Code가 보내지 않은 창은 빠진다. `model`은 statusLine 입력의 `model.display_name`(마지막에 쓴 모델)이다. statusLine에는 요금제 이름이 없어서 `plan`은 `subscription`으로 오고, 설정의 `plan`으로 바꿀 수 있다.
+창: `5h`(rate_limits.five_hour), `weekly`(rate_limits.seven_day). Claude Code가 보내지 않은 창은 빠진다. `model`은 statusLine 입력의 `model.display_name`(마지막에 쓴 모델)이다. statusLine에는 요금제 이름이 없다.
+
+`plan`은 공식 명령 `claude auth status --json`에서 읽는다(토큰을 쓰지 않는다). `planTier`가 `max_5x`면 `Max`, `max_20x`면 `Ultra`이고, 그 밖에는 `subscriptionType`으로 `Pro`·`Team`·`Enterprise`를 정한다. `planTier`가 없는 버전에서는 Max와 Ultra를 구분할 수 없어서 `subscription`으로 둔다. 명령이 없거나 모르는 값이 와도 `subscription`이다. 이 출력에는 이메일과 조직 이름도 있지만 두 필드만 읽고 나머지는 버린다. 설정에 `plan`을 적으면 명령을 실행하지 않고 적은 이름을 보낸다. 요금제를 바꾸면 이름이 자동으로 바뀌게 하려면 `plan`을 지운다.
 
 ## codex
 

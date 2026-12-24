@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseClaudeSnapshot } from '../providers/claude.mjs';
+import claude, { parseClaudePlan, parseClaudeSnapshot } from '../providers/claude.mjs';
 import { parseCodexSessionLog, parseAppServerResult, lastCodexModel } from '../providers/codex.mjs';
 import { parseAgyUsageJson, groupModels } from '../providers/agy.mjs';
 import { parseGrokUsageJson } from '../providers/grok.mjs';
@@ -14,6 +14,25 @@ test('claude statusline snapshot with only the weekly window', () => {
   assert.equal(s.ok, true);
   assert.equal(s.captured_at, 1797579785);
   assert.deepEqual(s.windows, [{ name: 'weekly', used_pct: 79, resets_at: 1797822000, window_mins: 10080 }]);
+});
+
+test('claude plan name comes from the auth status output', () => {
+  const status = (o) => JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email: 'me@example.com', orgName: 'Example', ...o });
+  assert.equal(parseClaudePlan(status({ subscriptionType: 'max', planTier: 'max_20x' })), 'Ultra');
+  assert.equal(parseClaudePlan(status({ subscriptionType: 'max', planTier: 'max_5x' })), 'Max');
+  assert.equal(parseClaudePlan(status({ subscriptionType: 'pro' })), 'Pro');
+  assert.equal(parseClaudePlan(status({ subscriptionType: 'max' })), null, 'could be Max or Ultra');
+  assert.equal(parseClaudePlan(status({ planTier: 'something_new' })), null);
+  assert.equal(parseClaudePlan('not json'), null);
+});
+
+test('claude keeps the usage when the plan name cannot be read', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'custos-')), 'usage.json');
+  writeFileSync(file, JSON.stringify({ captured_at: 1, seven_day: { used_percentage: 5, resets_at: 2 } }));
+  const { sources } = await claude.collect({ snapshot_file: file, command: 'custos-no-such-command' });
+  assert.equal(sources.claude.ok, true);
+  assert.equal(sources.claude.plan, 'subscription');
+  assert.equal(sources.claude.windows[0].used_pct, 5);
 });
 
 test('codex session log picks the last rate_limits line', () => {
