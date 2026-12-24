@@ -4,6 +4,22 @@
 
 What changed for users in each version. The full list of commits is on the [Releases](https://github.com/Studio-Sacrum-Impietatis/custos/releases) page.
 
+## 0.2.0
+
+### Claude 사용량이 하루 동안 멈추던 문제를 고쳤어요
+
+- **새 기능**: Claude 요금제 이름(Pro, Max, Ultra)을 Claude Code에서 자동으로 읽어요. 요금제를 바꾸면 이름도 따라 바뀌어요. 설정에 `plan`을 적어 뒀다면 그 이름이 먼저 보이니, 자동으로 바꾸고 싶으면 지워 주세요. ([#29](https://github.com/Studio-Sacrum-Impietatis/custos/pull/29))
+- **버그 수정**: 한도가 늘거나 중간에 초기화돼서 사용률이 내려가면, 옛 숫자가 최대 하루 동안 남아 있었어요. 이제 Claude가 다음 답을 하면 내려간 숫자가 보여요. ([#27](https://github.com/Studio-Sacrum-Impietatis/custos/pull/27))
+- 업데이트한 뒤 `collector/statusline/statusline-usage.mjs`를 `~/.claude/`에 다시 복사하고 custos를 다시 시작해 주세요. 열어 둔 Claude Code 창에서는 답을 몇 번 더 받아야 숫자가 바뀔 수 있어요.
+- **알려진 이슈**: Claude Code가 오래된 버전이면 Max와 Ultra를 구분하지 못해 `subscription`으로 보여요.
+
+### Claude usage no longer gets stuck for a day
+
+- **New**: custos reads your Claude plan name (Pro, Max, Ultra) from Claude Code, so it changes when your plan does. A `plan` you typed into the config still wins; delete it to switch to the automatic name. ([#29](https://github.com/Studio-Sacrum-Impietatis/custos/pull/29))
+- **Bug fixes**: When your usage went down because a limit was raised or reset early, the old number could stay for up to a day. The lower number now shows up after Claude's next reply. ([#27](https://github.com/Studio-Sacrum-Impietatis/custos/pull/27))
+- After updating, copy `collector/statusline/statusline-usage.mjs` to `~/.claude/` again and restart custos. A Claude Code window that was already open may need a few more replies before its number changes.
+- **Known issues**: Older Claude Code versions do not tell Max and Ultra apart, so the plan shows as `subscription`.
+
 ## 0.1.1
 
 ### 갑자기 뜨는 터미널 창, 왜 뜨는지 미리 알려 줘요
