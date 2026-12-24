@@ -22,7 +22,7 @@ export function parseClaudeSnapshot(text) {
   if (s.five_hour && typeof s.five_hour.used_percentage === 'number') windows.push({ name: '5h', used_pct: s.five_hour.used_percentage, resets_at: s.five_hour.resets_at ?? null, window_mins: 300 });
   if (s.seven_day && typeof s.seven_day.used_percentage === 'number') windows.push({ name: 'weekly', used_pct: s.seven_day.used_percentage, resets_at: s.seven_day.resets_at ?? null, window_mins: 10080 });
   const model = typeof s.model === 'string' && s.model ? s.model : null;
-  return { ok: true, captured_at: typeof s.captured_at === 'number' ? s.captured_at : null, plan: 'subscription', model, via: 'statusline', windows };
+  return { ok: true, captured_at: typeof s.captured_at === 'number' ? s.captured_at : null, plan: null, model, via: 'statusline', windows };
 }
 
 export default {
@@ -37,10 +37,8 @@ export default {
       throw e;
     }
     const source = parseClaudeSnapshot(text);
-    if (!opts.plan) {
-      const r = await run(opts.command || 'claude', ['auth', 'status', '--json'], opts.timeout_ms || 30000);
-      source.plan = (r.ok && parseClaudePlan(r.stdout)) || source.plan;
-    }
+    const r = await run(opts.command || 'claude', ['auth', 'status', '--json'], opts.timeout_ms || 30000);
+    if (r.ok) source.plan = parseClaudePlan(r.stdout);
     return { sources: { [opts.key || 'claude']: source } };
   },
 };

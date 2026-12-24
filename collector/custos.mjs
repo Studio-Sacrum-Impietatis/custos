@@ -64,7 +64,8 @@ export async function collectAll(config) {
         continue;
       }
       for (const [k, src] of Object.entries(out.sources)) {
-        if (src.ok && typeof p.plan === 'string' && p.plan) src.plan = p.plan;
+        // a typed name goes out of date unnoticed, so it only fills a gap and says so (the Worker keeps 32 characters)
+        if (src.ok && !src.plan && typeof p.plan === 'string' && p.plan) src.plan = p.plan.slice(0, 18) + ' (set by hand)';
         if (config.hide_unused !== false && !alwaysShow.has(k) && isUnused(src)) {
           notes.push(k + ': hidden (no use in the current window)');
           continue;
@@ -94,7 +95,7 @@ export function oneLine(snapshot) {
       continue;
     }
     const ws = (s.windows || []).map((w) => w.name + ' ' + Math.round(100 - w.used_pct) + '% left' + (w.resets_at ? ' (reset ' + fmtTime(w.resets_at) + ')' : ''));
-    parts.push(name + (s.plan ? '[' + s.plan + ']' : '') + (s.model ? '{' + s.model + '}' : '') + ' ' + (ws.join(', ') || 'no windows') + ' @' + fmtTime(s.captured_at));
+    parts.push(name + (s.plan ? '[' + s.plan + ']' : '') + (s.model ? '{' + s.model + '}' : '') + ' ' + (ws.join(', ') || 'no windows') + ' @' + fmtTime(s.captured_at) + (snapshot.ts - s.captured_at > 1800 ? ' (old data)' : ''));
   }
   return parts.join(' | ') || 'no sources';
 }

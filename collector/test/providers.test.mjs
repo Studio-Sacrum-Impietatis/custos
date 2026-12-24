@@ -31,7 +31,7 @@ test('claude keeps the usage when the plan name cannot be read', async () => {
   writeFileSync(file, JSON.stringify({ captured_at: 1, seven_day: { used_percentage: 5, resets_at: 2 } }));
   const { sources } = await claude.collect({ snapshot_file: file, command: 'custos-no-such-command' });
   assert.equal(sources.claude.ok, true);
-  assert.equal(sources.claude.plan, 'subscription');
+  assert.equal(sources.claude.plan, null);
   assert.equal(sources.claude.windows[0].used_pct, 5);
 });
 
@@ -161,12 +161,12 @@ test('plan label from config and always_show override hiding', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'custos-'));
   const f = join(dir, 'usage-latest.json');
   writeFileSync(f, JSON.stringify({ captured_at: 1, model: 'Opus', seven_day: { used_percentage: 0, resets_at: null } }));
-  const hidden = await collectAll({ providers: [{ type: 'claude', snapshot_file: f, plan: 'Max' }] });
+  const hidden = await collectAll({ providers: [{ type: 'claude', snapshot_file: f, plan: 'Max', command: 'custos-no-such-command' }] });
   assert.equal(hidden.snapshot.sources.claude, undefined);
-  const shown = await collectAll({ always_show: ['claude'], providers: [{ type: 'claude', snapshot_file: f, plan: 'Max' }] });
-  assert.equal(shown.snapshot.sources.claude.plan, 'Max');
+  const shown = await collectAll({ always_show: ['claude'], providers: [{ type: 'claude', snapshot_file: f, plan: 'Max', command: 'custos-no-such-command' }] });
+  assert.equal(shown.snapshot.sources.claude.plan, 'Max (set by hand)');
   assert.equal(shown.snapshot.sources.claude.model, 'Opus');
-  assert.match(oneLine(shown.snapshot), /claude\[Max\]\{Opus\}/);
+  assert.match(oneLine(shown.snapshot), /claude\[Max \(set by hand\)\]\{Opus\}/);
 });
 
 test('a config file without providers keeps the default providers', () => {
@@ -180,4 +180,22 @@ test('CUSTOS_URL must be https except for localhost', () => {
   assert.throws(() => checkUrl('http://custos.example.workers.dev'), /https/);
   assert.throws(() => checkUrl('https://user:pw@custos.example.workers.dev'), /user name/);
   assert.throws(() => checkUrl('not a url'), /valid URL/);
+});
+
+test('a plan name typed into the config never replaces the one the tool reports', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'custos-'));
+  const planOf = async (reported) => {
+    const script = join(dir, 'tool.mjs');
+    writeFileSync(script, 'console.log(' + JSON.stringify(JSON.stringify({ ok: true, captured_at: 1, plan: reported, windows: [] })) + ')');
+    const { snapshot } = await collectAll({ providers: [{ type: 'command', key: 'tool', command: process.execPath, args: [script], plan: 'An old name that is long' }] });
+    return snapshot.sources.tool.plan;
+  };
+  assert.equal(await planOf('Max'), 'Max');
+  assert.equal(await planOf(null), 'An old name that i (set by hand)');
+});
+
+test('the one-line readout marks old numbers', () => {
+  const line = (age) => oneLine({ ts: 10000, sources: { claude: { ok: true, captured_at: 10000 - age, windows: [] } } });
+  assert.match(line(3600), /\(old data\)$/);
+  assert.doesNotMatch(line(60), /old data/);
 });

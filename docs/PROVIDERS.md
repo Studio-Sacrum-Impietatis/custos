@@ -13,7 +13,16 @@ collector는 `custos.config.json`의 `providers` 배열을 위에서부터 실�
 | `enabled` | `false`면 건너뜀 | `true` |
 | `command` | 실행할 명령 | 어댑터별 |
 | `timeout_ms` | 명령 제한 시간 | 30000 |
-| `plan` | 대시보드에 보일 요금제 이름(예: `"Max"`). 도구가 보낸 값보다 우선 | 없음 |
+| `plan` | 도구가 요금제를 알려 주지 않을 때만 보일 이름(예: `"AI Pro"`, 18자까지). `AI Pro (set by hand)`처럼 직접 적은 값이라는 표시가 붙는다. 도구가 알려 준 이름이 있으면 쓰지 않는다 | 없음 |
+
+요금제 이름을 어디서 읽나
+
+| 도구 | 읽는 곳 |
+|---|---|
+| `claude` | `claude auth status --json` |
+| `codex` | 마지막 세션 로그의 `plan_type`(또는 `app-server`의 `planType`). 요금제를 바꾸면 codex를 한 번 쓴 뒤 바뀐다 |
+| `agy` | 알려 주지 않는다. 비어 있거나, `plan`에 적은 이름이 `(set by hand)`와 함께 보인다 |
+| `grok` | 출력에 `plan`이나 `tier`가 있으면 그 값(실험) |
 
 최상위 옵션 `always_show`: `hide_unused`와 상관없이 늘 보낼 소스 키 목록(예: `["agy-3p"]`). 키는 `--dry-run` 출력의 `hidden` 줄에서 확인한다.
 
@@ -26,7 +35,7 @@ collector는 `custos.config.json`의 `providers` 배열을 위에서부터 실�
 
 창: `5h`(rate_limits.five_hour), `weekly`(rate_limits.seven_day). Claude Code가 보내지 않은 창은 빠진다. `model`은 statusLine 입력의 `model.display_name`(마지막에 쓴 모델)이다. statusLine에는 요금제 이름이 없다.
 
-`plan`은 공식 명령 `claude auth status --json`에서 읽는다(토큰을 쓰지 않는다). `planTier`가 `max_5x`면 `Max`, `max_20x`면 `Ultra`이고, 그 밖에는 `subscriptionType`으로 `Pro`·`Team`·`Enterprise`를 정한다. `planTier`가 없는 버전에서는 Max와 Ultra를 구분할 수 없어서 `subscription`으로 둔다. 명령이 없거나 모르는 값이 와도 `subscription`이다. 이 출력에는 이메일과 조직 이름도 있지만 두 필드만 읽고 나머지는 버린다. 설정에 `plan`을 적으면 명령을 실행하지 않고 적은 이름을 보낸다. 요금제를 바꾸면 이름이 자동으로 바뀌게 하려면 `plan`을 지운다.
+`plan`은 공식 명령 `claude auth status --json`에서 읽는다(토큰을 쓰지 않는다). `planTier`가 `max_5x`면 `Max`, `max_20x`면 `Ultra`이고, 그 밖에는 `subscriptionType`으로 `Pro`·`Team`·`Enterprise`를 정한다. `planTier`가 없는 버전에서는 Max와 Ultra를 구분할 수 없어서 비워 둔다. 명령이 없거나 모르는 값이 와도 추측하지 않고 비운다. 이 출력에는 이메일과 조직 이름도 있지만 두 필드만 읽고 나머지는 버린다.
 
 ## codex
 

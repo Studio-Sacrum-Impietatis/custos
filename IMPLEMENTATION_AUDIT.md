@@ -176,13 +176,16 @@ Codex·agy가 앞선 보안 결론(SECURITY.md)을 반박해 보는 검토를 �
 ## 2026-12-24 Claude 요금제 이름 자동 읽기 (#26)
 
 ### 바꾼 것
-- 손으로 적던 Claude 요금제 이름을 공식 명령 `claude auth status --json`에서 읽는다. 설정의 `plan`이 있으면 그 값이 우선하고 명령은 실행하지 않는다.
-- 예시 설정에서 `claude`의 `plan`을 뺐다. 적어 두면 요금제를 바꿔도 옛 이름이 남는다.
+- 손으로 적던 Claude 요금제 이름을 공식 명령 `claude auth status --json`에서 읽는다. 도구가 알려 준 이름이 설정의 `plan`보다 우선한다. 적어 둔 이름은 요금제를 바꿔도 남아서, 그 사실을 모르는 사용자에게 틀린 이름을 보여 주기 때문이다.
+- 도구가 요금제를 알려 주지 않으면 설정의 `plan`을 `(set by hand)`를 붙여 보이고, 그것도 없으면 비운다. 전에는 Claude 요금제를 모를 때 `subscription`으로 보냈다.
+- 예시 설정에서 `claude`의 `plan`을 뺐다.
+- 한 줄 출력에서 잰 지 30분이 넘은 값에 `(old data)`를 붙인다. 대시보드와 MCP는 전부터 표시한다.
 
 ### 판단 근거
 - Windows 11, Claude Code 2.1.357, Ultra 계정에서 실제 출력을 확인했다: `subscriptionType`은 `max`, `planTier`는 `max_20x`. 공식 요금제 페이지(claude.com/pricing)의 Max는 Pro의 5배이고, Max 20x는 2026-10-30에 Ultra로 이름이 바뀌었다(언론 보도로 확인).
-- `planTier`와 `subscriptionType`은 공식 문서의 필드 설명에 없다. 이름이나 값이 바뀌면 `subscription`으로 보이고 사용률은 그대로 나온다.
-- agy `usage --json`에는 요금제 필드가 없다(1.6.1). agy 요금제 이름은 지금처럼 설정에 적어야 보인다.
+- `planTier`와 `subscriptionType`은 공식 문서의 필드 설명에 없다. 이름이나 값이 바뀌면 요금제가 비고 사용률은 그대로 나온다.
+- agy `usage --json`에는 요금제 필드가 없다(1.6.1). agy 요금제 이름은 설정에 적어야 보인다.
 
 ### 아직 확인하지 않은 것
 - `max_5x`와 Pro·Team·Enterprise 계정의 실제 출력.
+- 요금제를 바꾼 직후 `claude auth status`가 새 이름을 내기까지 걸리는 시간.
