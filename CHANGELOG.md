@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0](https://github.com/Studio-Sacrum-Impietatis/custos/compare/v0.2.0...v0.3.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **collector:** agy and grok are no longer on by default. To keep them, add `{ "type": "agy" }` or `{ "type": "grok" }` to `providers` in `custos.config.json`. If you run the collector from crontab with `*/5`, change the line to `@reboot ... --every 300`, because a new process reads the plan name every time.
+
+### Features
+
+* **collector:** stop querying account services on every cycle ([#35](https://github.com/Studio-Sacrum-Impietatis/custos/issues/35)) ([d27ba7d](https://github.com/Studio-Sacrum-Impietatis/custos/commit/d27ba7da2f2ceb3cb7aff50d6b6d9f4c269ca636)), refs [#34](https://github.com/Studio-Sacrum-Impietatis/custos/issues/34)
+
 ## [0.2.0](https://github.com/Studio-Sacrum-Impietatis/custos/compare/v0.1.1...v0.2.0) (2026-12-24)
 
 
