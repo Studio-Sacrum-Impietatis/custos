@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.0](https://github.com/Studio-Sacrum-Impietatis/custos/compare/v0.1.1...v0.2.0) (2026-12-24)
+
+
+### Features
+
+* **collector:** read the Claude plan name from claude auth status ([#29](https://github.com/Studio-Sacrum-Impietatis/custos/issues/29)) ([fc4d3a2](https://github.com/Studio-Sacrum-Impietatis/custos/commit/fc4d3a201680f93c16fee984acca00b6bb171b5d))
+
+
+### Bug Fixes
+
+* **collector:** accept a real usage drop in the same window ([#27](https://github.com/Studio-Sacrum-Impietatis/custos/issues/27)) ([a5059e3](https://github.com/Studio-Sacrum-Impietatis/custos/commit/a5059e3e65487cdb4a2fe9ee5205c528f4f903c5))
+* **collector:** detect a new response by the session's own token counts ([#32](https://github.com/Studio-Sacrum-Impietatis/custos/issues/32)) ([c5b8581](https://github.com/Studio-Sacrum-Impietatis/custos/commit/c5b85817b6008ff1346742b32b3c54cb04fa15fe))
+* **collector:** never let a typed plan name hide the real one ([#31](https://github.com/Studio-Sacrum-Impietatis/custos/issues/31)) ([e68c612](https://github.com/Studio-Sacrum-Impietatis/custos/commit/e68c61268b99136cf5b450642d74950131cea4de))
+
 ## [0.1.1](https://github.com/Studio-Sacrum-Impietatis/custos/compare/v0.1.0...v0.1.1) (2026-12-19)
 
 
