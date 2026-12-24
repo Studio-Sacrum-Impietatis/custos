@@ -4,6 +4,24 @@
 
 What changed for users in each version. The full list of commits is on the [Releases](https://github.com/Studio-Sacrum-Impietatis/custos/releases) page.
 
+## 0.3.0
+
+### 켜 두기만 해도 나가던 조회를 줄였어요
+
+- **개선**: Claude 요금제 이름을 5분마다 확인하지 않고, custos를 켤 때와 그 뒤 하루에 한 번만 확인해요. 사용량은 지금처럼 5분마다 갱신돼요. ([#35](https://github.com/Studio-Sacrum-Impietatis/custos/pull/35))
+- **개선**: 설정을 따로 하지 않으면 이 PC에 저장된 기록만으로 Claude와 Codex 사용량을 보여 줘요. Antigravity와 Grok은 직접 켜야 확인해요. ([#35](https://github.com/Studio-Sacrum-Impietatis/custos/pull/35))
+- 설정 파일 없이 Antigravity나 Grok을 보고 있었다면, `custos.config.json`의 `providers`에 `{ "type": "agy" }`나 `{ "type": "grok" }`을 넣어 주세요. 이미 적어 둔 설정은 그대로 동작해요.
+- macOS나 Linux에서 crontab의 `*/5`로 돌리고 있었다면, README에 있는 `@reboot` 줄로 바꿔 주세요. 바꾸지 않으면 요금제 이름을 5분마다 확인해요.
+- **알려진 이슈**: 요금제를 바꾸면 이름이 최대 하루 늦게 바뀌어요. custos를 다시 시작하면 바로 바뀌어요.
+
+### Fewer automatic checks while custos runs
+
+- **Improvements**: custos looks up your Claude plan name when it starts and then once a day, not every 5 minutes. Usage still refreshes every 5 minutes. ([#35](https://github.com/Studio-Sacrum-Impietatis/custos/pull/35))
+- **Improvements**: Without a config, custos shows Claude and Codex usage from files already on your computer. Antigravity and Grok are checked only if you turn them on. ([#35](https://github.com/Studio-Sacrum-Impietatis/custos/pull/35))
+- If you were watching Antigravity or Grok without a config file, add `{ "type": "agy" }` or `{ "type": "grok" }` to `providers` in `custos.config.json`. Providers you already listed keep working.
+- If you run custos from crontab with `*/5` on macOS or Linux, switch to the `@reboot` line in the README. Otherwise the plan name is still checked every 5 minutes.
+- **Known issues**: After you change plans, the name can take up to a day to follow. Restart custos to update it right away.
+
 ## 0.2.0
 
 ### Claude 사용량이 하루 동안 멈추던 문제를 고쳤어요
