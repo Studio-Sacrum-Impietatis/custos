@@ -2,7 +2,7 @@
   "hide_unused": true,
   "always_show": ["agy-3p"],
   "providers": [
-    { "type": "claude", "plan": "Max" },
+    { "type": "claude" },
     { "type": "codex", "mode": "session-log" },
     { "type": "agy" },
     { "type": "grok", "enabled": false },
