@@ -212,10 +212,10 @@ Codex·agy가 앞선 보안 결론(SECURITY.md)을 반박해 보는 검토를 �
 ## 2026-12-29 대시보드 7일 추세선 (#38)
 
 ### 바꾼 것
-- `worker/src/core.js`: 시간별 스냅숏에서 소스·한도별 최근 7일 남은 비율(0~100%) 시계열을 만드는 `trendSeries`를 추가했다(`ok: false` 제외, 초과 사용률은 0%로 고정, `Object.create(null)`로 프로토타입 이름 충돌 방지).
-- `worker/src/index.js`: `GET /`에서 오늘과 직전 7일(총 8일) KV 키를 병렬로 읽어 최신 스냅숏(최근 이틀)과 7일 추세선(`hourlyDownsample` → `trendSeries`)을 함께 만든다. `/api/latest`, MCP 응답, 대시보드 CSP는 바꾸지 않았다.
+- `worker/src/core.js`: 스냅숏 목록에서 소스·한도·시간별로 가장 늦은 정상 측정값을 골라 남은 비율(0~100%) 시계열을 만드는 `trendSeries`를 추가했다(`ok: false` 제외, 초과 사용률은 0%로 고정, `Object.create(null)`로 프로토타입 이름 충돌 방지).
+- `worker/src/index.js`: `TREND_DAYS` 환경 변수(기본 7, 0~7 정수, 잘못된 값은 7)를 추가했다. `GET /`에서 `TREND_DAYS`가 0이면 추세선을 그리지 않고 KV도 이틀만 읽으며, 1~7이면 `TREND_DAYS + 1`일 KV 키를 병렬로 읽어 최신 스냅숏(최근 이틀)과 추세선(`trendSeries`)을 만든다. `hourlyDownsample`을 거치지 않고 스냅숏을 바로 `trendSeries`에 넘겨, 여러 PC가 같은 시간에 서로 다른 도구를 보내거나 한 시간의 마지막 읽기만 실패해도 기록이 빠지지 않는다. `/api/latest`, MCP 응답(`hourlyDownsample` 포함), 대시보드 CSP는 바꾸지 않았다.
 - `worker/src/dashboard.js`: 한도 행마다 서버에서 만든 인라인 SVG 추세선(`renderTrend`)을 넣었다. 세로축은 0~100%로 고정하고, 점이 1개 이하이면 그리지 않으며, 비어 있는 시간은 선을 끊고 고립된 점은 점으로 표시한다. `role="img"`와 `aria-label`(이스케이프 적용)을 붙이고, 오래된 값(`muted`) 행은 막대와 같이 회색으로 그린다.
 
 ### 확인
-- 테스트: `cd worker && npm test` 28개 통과(기록 없음, 한 점, 중간이 빈 기록, 한도 초기화, 라벨 이스케이프, CSP·`/api/latest`·MCP 불변 포함). 로컬 Node가 22.23.5이므로 Node 24·26 실행은 PR CI로 확인한다.
+- 테스트: `cd worker && npm test` 30개 통과(기록 없음, 한 점, 중간이 빈 기록, 한도 초기화, 라벨 이스케이프, 다중 PC·마지막 실패 보존, `TREND_DAYS` 0/3/잘못된 값과 KV 읽기 횟수, CSP·`/api/latest`·MCP 불변 포함). 로컬 Node가 22.23.5이므로 Node 24·26 실행은 PR CI로 확인한다.
 - 지어낸 표본 데이터로 넓은 화면(1280×900)과 휴대폰 너비(375×812)에서 가로 넘침 없음과 추세선 렌더링을 확인했다(캡처는 레포 밖).

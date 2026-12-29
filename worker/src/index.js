@@ -4,7 +4,15 @@ import { renderDashboard } from './dashboard.js';
 
 const COOKIE = 'custos_read';
 const MAX_PER_DAY = 600;
-const TREND_DAYS = 7;
+const DEFAULT_TREND_DAYS = 7;
+
+export function parseTrendDays(v) {
+  if (v === undefined || v === null) return DEFAULT_TREND_DAYS;
+  const s = String(v).trim();
+  if (!/^\d+$/.test(s)) return DEFAULT_TREND_DAYS;
+  const n = Number(s);
+  return n >= 0 && n <= DEFAULT_TREND_DAYS ? n : DEFAULT_TREND_DAYS;
+}
 
 function settings(env) {
   const int = (v, d) => (v === undefined || v === '' || Number.isNaN(Number(v)) ? d : Number(v));
@@ -16,6 +24,7 @@ function settings(env) {
     dropAfterSec: int(env.DROP_AFTER_MINUTES, 60) * 60,
     allowPathToken: env.ALLOW_PATH_TOKEN !== 'false',
     title: env.DASHBOARD_TITLE || 'custos',
+    trendDays: parseTrendDays(env.TREND_DAYS),
   };
 }
 
@@ -190,10 +199,16 @@ export default {
         const summary = summarize(await latestSnapshot(env, nowSec, cfg), nowSec, cfg.staleAfterSec);
         return json({ tz_offset_minutes: cfg.offsetMin, ...summary });
       }
-      const recent = await readRecentDays(env, nowSec, cfg, TREND_DAYS + 1);
-      const summary = summarize(latestFromSnapshots(recent.slice(-2).flat(), cfg.dropAfterSec), nowSec, cfg.staleAfterSec);
-      const trends = trendSeries(hourlyDownsample(recent.flat()), nowSec, TREND_DAYS);
-      const html = renderDashboard(summary, { offsetMin: cfg.offsetMin, warnLeftPct: cfg.warnLeftPct, title: cfg.title, refreshSec: 300, nowSec, trends });
+      let summary;
+      let trends = null;
+      if (cfg.trendDays === 0) {
+        summary = summarize(await latestSnapshot(env, nowSec, cfg), nowSec, cfg.staleAfterSec);
+      } else {
+        const recent = await readRecentDays(env, nowSec, cfg, cfg.trendDays + 1);
+        summary = summarize(latestFromSnapshots(recent.slice(-2).flat(), cfg.dropAfterSec), nowSec, cfg.staleAfterSec);
+        trends = trendSeries(recent.flat(), nowSec, cfg.trendDays);
+      }
+      const html = renderDashboard(summary, { offsetMin: cfg.offsetMin, warnLeftPct: cfg.warnLeftPct, title: cfg.title, refreshSec: 300, nowSec, trends, trendDays: cfg.trendDays });
       return new Response(html, {
         headers: {
           'content-type': 'text/html; charset=utf-8',

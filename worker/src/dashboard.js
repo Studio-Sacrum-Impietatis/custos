@@ -156,6 +156,7 @@ export function renderTrend(points, windowName, nowSec, days = 7) {
 
 export function renderDashboard(summary, opts) {
   const { offsetMin, warnLeftPct, title, refreshSec, trends } = opts;
+  const trendDays = opts.trendDays ?? 7;
   const nowSec = opts.nowSec ?? (summary.sources[0] ? summary.sources[0].measured_at + summary.sources[0].age_sec : 0);
   const ranked = rankSources(summary.sources);
   const cards = ranked.map((s) => {
@@ -179,7 +180,7 @@ export function renderDashboard(summary, opts) {
       if (w.reset_passed) reset = 'reset since this measurement';
       else if (w.resets_at !== null) reset = 'resets in ' + until(w.resets_at - nowSec) + ' · ' + escapeHtml(localTime(w.resets_at, offsetMin).slice(5));
       const pts = sourceTrends && Object.hasOwn(sourceTrends, w.name) ? sourceTrends[w.name] : null;
-      const trend = renderTrend(pts, w.name, nowSec);
+      const trend = renderTrend(pts, w.name, nowSec, trendDays);
       return '<div class="row ' + lv + '"><div class="label">' + escapeHtml(w.name) + '</div><div class="bar"><span style="width:' + width + '%"></span></div><div class="num">' + pct(w.left_pct) + ' left</div>' + (reset ? '<div class="reset">' + reset + '</div>' : '') + trend + '</div>';
     }).join('');
     return '<section class="card' + (s.stale ? ' is-old' : '') + '">' + head + models + (rows || '<p class="meta">no limit windows reported</p>') + foot + '</section>';

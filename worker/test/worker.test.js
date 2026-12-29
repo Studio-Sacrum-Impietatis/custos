@@ -1,13 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import worker from '../src/index.js';
+import worker, { parseTrendDays } from '../src/index.js';
 import { validateSnapshot, summarize, formatLines, safeEqual, localDate, hourlyDownsample, trendSeries, sha256Hex, sessionValue, sessionOk, cleanText, labelText } from '../src/core.js';
 import { handleMcp } from '../src/mcp.js';
 import { escapeHtml, renderDashboard, renderTrend, rankSources, summaryLine, until } from '../src/dashboard.js';
 
 function kv() {
   const m = new Map();
-  return { m, async get(k) { return m.has(k) ? m.get(k) : null; }, async put(k, v) { m.set(k, v); } };
+  let reads = 0;
+  return {
+    m,
+    get reads() { return reads; },
+    resetReads() { reads = 0; },
+    async get(k) { reads++; return m.has(k) ? m.get(k) : null; },
+    async put(k, v) { m.set(k, v); },
+  };
 }
 
 function env(extra) {
@@ -345,12 +352,96 @@ test('trendSeries extracts hourly remaining % within 7 days, ignores failures an
     { v: 1, ts: n - 1 * 3600, sources: { claude: { ok: true, captured_at: n - 1 * 3600, windows: [{ name: 'weekly', used_pct: 0 }] } } },
     { v: 1, ts: n, sources: { claude: { ok: true, captured_at: null, windows: [{ name: 'weekly', used_pct: 25 }] } } },
   ];
-  const series = trendSeries(hourlyDownsample(snaps), n, 7);
+  const series = trendSeries(snaps, n, 7);
   assert.deepEqual(
     series.claude.weekly.map((p) => p.left_pct),
     [0, 100, 75],
   );
   assert.equal(Object.getPrototypeOf(series), null);
+});
+
+test('dashboard trend keeps points when multiple PCs report different sources or the last snapshot in an hour fails', async () => {
+  const e = env();
+  const base = Math.floor(now() / 3600) * 3600;
+  const snaps = [
+    { v: 1, ts: base - 10800 + 600, sources: { claude: { ok: true, captured_at: base - 10800 + 600, windows: [{ name: 'weekly', used_pct: 10, resets_at: null }] } } },
+    { v: 1, ts: base - 10800 + 900, sources: { codex: { ok: true, captured_at: base - 10800 + 900, windows: [{ name: '30d', used_pct: 20, resets_at: null }] } } },
+    { v: 1, ts: base - 7200 + 600, sources: { claude: { ok: true, captured_at: base - 7200 + 600, windows: [{ name: 'weekly', used_pct: 30, resets_at: null }] } } },
+    { v: 1, ts: base - 7200 + 900, sources: { codex: { ok: true, captured_at: base - 7200 + 900, windows: [{ name: '30d', used_pct: 40, resets_at: null }] } } },
+    { v: 1, ts: base - 7200 + 1200, sources: { claude: { ok: false, error: 'timed out', windows: [] } } },
+    { v: 1, ts: base - 3600 + 600, sources: { claude: { ok: true, captured_at: base - 3600 + 600, windows: [{ name: 'weekly', used_pct: 50, resets_at: null }] } } },
+    { v: 1, ts: base - 3600 + 900, sources: { codex: { ok: true, captured_at: base - 3600 + 900, windows: [{ name: '30d', used_pct: 60, resets_at: null }] } } },
+  ];
+  const byDay = new Map();
+  for (const s of snaps) {
+    const day = localDate(s.ts, 540);
+    if (!byDay.has(day)) byDay.set(day, []);
+    byDay.get(day).push(s);
+  }
+  for (const [day, list] of byDay) await e.USAGE.put('day:' + day, JSON.stringify(list));
+
+  const page = await worker.fetch(req('/', { headers: { authorization: 'Bearer read-secret' } }), e);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /aria-label="7-day trend for weekly: 50% to 90% left, latest 50%"/);
+  assert.match(html, /aria-label="7-day trend for 30d: 40% to 80% left, latest 40%"/);
+  const paths = [...html.matchAll(/<path class="spark-line" d="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(paths.length, 2);
+  for (const d of paths) {
+    assert.equal((d.match(/M/g) || []).length, 1);
+    assert.equal((d.match(/L/g) || []).length, 2);
+  }
+});
+
+test('TREND_DAYS configures KV reads and trend window, disables at 0, and defaults invalid values to 7', async () => {
+  assert.equal(parseTrendDays(undefined), 7);
+  assert.equal(parseTrendDays(''), 7);
+  assert.equal(parseTrendDays('   '), 7);
+  assert.equal(parseTrendDays('0'), 0);
+  assert.equal(parseTrendDays(0), 0);
+  assert.equal(parseTrendDays('3'), 3);
+  assert.equal(parseTrendDays('7'), 7);
+  assert.equal(parseTrendDays('-1'), 7);
+  assert.equal(parseTrendDays('8'), 7);
+  assert.equal(parseTrendDays('3.5'), 7);
+  assert.equal(parseTrendDays('abc'), 7);
+
+  const n = now();
+  const seed = async (e) => {
+    const snaps = [
+      { v: 1, ts: n - 5 * 86400, sources: { claude: { ok: true, captured_at: n - 5 * 86400, windows: [{ name: 'weekly', used_pct: 90, resets_at: null }] } } },
+      { v: 1, ts: n - 3600, sources: { claude: { ok: true, captured_at: n - 3600, windows: [{ name: 'weekly', used_pct: 20, resets_at: null }] } } },
+      { v: 1, ts: n, sources: { claude: { ok: true, captured_at: n, windows: [{ name: 'weekly', used_pct: 30, resets_at: null }] } } },
+    ];
+    const byDay = new Map();
+    for (const s of snaps) {
+      const day = localDate(s.ts, 540);
+      if (!byDay.has(day)) byDay.set(day, []);
+      byDay.get(day).push(s);
+    }
+    for (const [day, list] of byDay) await e.USAGE.put('day:' + day, JSON.stringify(list));
+    e.USAGE.resetReads();
+  };
+
+  const eZero = env({ TREND_DAYS: '0' });
+  await seed(eZero);
+  const htmlZero = await (await worker.fetch(req('/', { headers: { authorization: 'Bearer read-secret' } }), eZero)).text();
+  assert.equal(eZero.USAGE.reads, 2);
+  assert.ok(!htmlZero.includes('<svg'));
+
+  const eThree = env({ TREND_DAYS: '3' });
+  await seed(eThree);
+  const htmlThree = await (await worker.fetch(req('/', { headers: { authorization: 'Bearer read-secret' } }), eThree)).text();
+  assert.equal(eThree.USAGE.reads, 4);
+  assert.match(htmlThree, /aria-label="3-day trend for weekly: 70% to 80% left, latest 70%"/);
+
+  for (const bad of ['-1', '8', '3.5', 'nope', '']) {
+    const eBad = env({ TREND_DAYS: bad });
+    await seed(eBad);
+    const htmlBad = await (await worker.fetch(req('/', { headers: { authorization: 'Bearer read-secret' } }), eBad)).text();
+    assert.equal(eBad.USAGE.reads, 8);
+    assert.match(htmlBad, /aria-label="7-day trend for weekly: 10% to 80% left, latest 70%"/);
+  }
 });
 
 test('dashboard renders 7-day trend SVG from KV history without changing CSP, /api/latest, or MCP', async () => {
