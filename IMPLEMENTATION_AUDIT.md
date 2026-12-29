@@ -223,3 +223,5 @@ Codex·agy가 앞선 보안 결론(SECURITY.md)을 반박해 보는 검토를 �
 ## 2026-12-29 릴리스 본문 패치노트 스크립트 (#33)
 
 - `scripts/release-notes.mjs`와 테스트(`collector/test/release-notes.test.mjs`)를 추가해 `PATCH_NOTES.md`의 해당 버전 절을 릴리스 본문 자동 목록 앞에 붙인다(의존성·네트워크·`gh` 호출 없음, 로컬 Node `v22.23.5`에서 `collector` 56개·`worker` 30개 통과 및 `v0.1.1`·`v0.3.0` 확인, Node 24+는 PR CI 확인).
+- `release-please.yml`이 릴리스를 만든 뒤 그 태그를 받아 이 스크립트를 돌리고 `gh release edit`로 본문을 바꾼다. 스크립트가 실패하거나 결과가 비면 멈추고, 자동으로 만들어진 본문은 그대로 남는다. 새 비밀값과 권한은 없다(`contents: write`는 원래 있었음).
+- 확인 전: 실제 릴리스에서의 실행. 다음 릴리스(0.4.0) 때 본다. 워크플로의 명령은 v0.3.0 본문으로 `gh release edit`만 빼고 로컬에서 돌렸고, 제목 줄이 없는 본문에서는 종료 코드 1로 멈췄다.

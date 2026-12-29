@@ -17,4 +17,4 @@
    - Write for users, friendly but true (Korean in 해요체): what they see, and what they must do after updating. Only what the release ships, no internal names. Write Korean and English separately, not word for word. No emoji.
 2. Run both test suites on the release PR's head; its own CI may wait for approval. The collector tests fail when a released version has no entry.
 3. Merging the release PR publishes the tag and the GitHub Release at once, so ask the maintainer first.
-4. Put the patch notes entry at the top of the GitHub Release, above the generated list.
+4. The `release-please` workflow puts the patch notes entry at the top of the GitHub Release, above the generated list. Check the published release. If that step failed, or the entry changed later, run `scripts/release-notes.mjs` on the release body and update it with `gh release edit`.
