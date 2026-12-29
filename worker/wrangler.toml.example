@@ -10,6 +10,7 @@ WARN_LEFT_PERCENT = "30"
 DASHBOARD_TITLE = "custos"
 DROP_AFTER_MINUTES = "60"
 ALLOW_PATH_TOKEN = "true"
+TREND_DAYS = "7"
 
 [[kv_namespaces]]
 binding = "USAGE"

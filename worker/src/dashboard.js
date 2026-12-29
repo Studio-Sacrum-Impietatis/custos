@@ -77,8 +77,86 @@ export function summaryLine(sources, nowSec) {
   return parts.map((x) => '<span class="part">' + x + '</span>').join(' · ');
 }
 
+const TREND_W = 240;
+const TREND_H = 30;
+const TREND_PAD_X = 2;
+const TREND_PAD_Y = 3;
+
+function fmtNum(n) {
+  const s = n.toFixed(1);
+  return s.endsWith('.0') ? s.slice(0, -2) : s;
+}
+
+export function renderTrend(points, windowName, nowSec, days = 7) {
+  if (!Array.isArray(points) || points.length <= 1 || !Number.isFinite(nowSec)) return '';
+  const spanSec = days * 86400;
+  if (spanSec <= 0) return '';
+  const startSec = nowSec - spanSec;
+  const pts = points
+    .filter((p) => p && Number.isFinite(p.ts) && Number.isFinite(p.left_pct))
+    .map((p) => ({
+      ts: p.ts,
+      hour: Number.isFinite(p.hour) ? p.hour : Math.floor(p.ts / 3600),
+      left_pct: Math.max(0, Math.min(100, p.left_pct)),
+    }))
+    .sort((a, b) => a.hour - b.hour || a.ts - b.ts);
+  if (pts.length <= 1) return '';
+
+  const xOf = (ts) => {
+    const clamped = Math.min(nowSec, Math.max(startSec, ts));
+    return TREND_PAD_X + ((clamped - startSec) / spanSec) * (TREND_W - 2 * TREND_PAD_X);
+  };
+  const yOf = (leftPct) => TREND_PAD_Y + ((100 - leftPct) / 100) * (TREND_H - 2 * TREND_PAD_Y);
+
+  const segments = [];
+  let cur = [];
+  for (const p of pts) {
+    if (cur.length && p.hour - cur[cur.length - 1].hour > 1) {
+      segments.push(cur);
+      cur = [];
+    }
+    cur.push(p);
+  }
+  if (cur.length) segments.push(cur);
+
+  const paths = [];
+  const dots = [];
+  for (const seg of segments) {
+    if (seg.length >= 2) {
+      paths.push(seg.map((p, i) => (i === 0 ? 'M' : 'L') + fmtNum(xOf(p.ts)) + ' ' + fmtNum(yOf(p.left_pct))).join(' '));
+    } else {
+      dots.push('<circle class="spark-dot" cx="' + fmtNum(xOf(seg[0].ts)) + '" cy="' + fmtNum(yOf(seg[0].left_pct)) + '" r="1.5"/>');
+    }
+  }
+
+  let minLeft = 100;
+  let maxLeft = 0;
+  for (const p of pts) {
+    if (p.left_pct < minLeft) minLeft = p.left_pct;
+    if (p.left_pct > maxLeft) maxLeft = p.left_pct;
+  }
+  const minR = Math.round(minLeft);
+  const maxR = Math.round(maxLeft);
+  const latestR = Math.round(pts[pts.length - 1].left_pct);
+  const rangeText = minR === maxR ? 'steady at ' + latestR + '% left' : minR + '% to ' + maxR + '% left, latest ' + latestR + '%';
+  const label = days + '-day trend for ' + windowName + ': ' + rangeText;
+  const x2 = TREND_W - TREND_PAD_X;
+  const yMid = TREND_H / 2;
+  const yBot = TREND_H - TREND_PAD_Y;
+
+  return '<div class="trend"><span class="trend-lbl" aria-hidden="true">' + days + 'd</span>' +
+    '<svg class="spark" viewBox="0 0 ' + TREND_W + ' ' + TREND_H + '" width="' + TREND_W + '" height="' + TREND_H + '" role="img" aria-label="' + escapeHtml(label) + '">' +
+    '<line class="spark-guide" x1="' + TREND_PAD_X + '" y1="' + TREND_PAD_Y + '" x2="' + x2 + '" y2="' + TREND_PAD_Y + '"/>' +
+    '<line class="spark-guide spark-mid" x1="' + TREND_PAD_X + '" y1="' + yMid + '" x2="' + x2 + '" y2="' + yMid + '"/>' +
+    '<line class="spark-guide" x1="' + TREND_PAD_X + '" y1="' + yBot + '" x2="' + x2 + '" y2="' + yBot + '"/>' +
+    (paths.length ? '<path class="spark-line" d="' + paths.join(' ') + '"/>' : '') +
+    dots.join('') +
+    '</svg></div>';
+}
+
 export function renderDashboard(summary, opts) {
-  const { offsetMin, warnLeftPct, title, refreshSec } = opts;
+  const { offsetMin, warnLeftPct, title, refreshSec, trends } = opts;
+  const trendDays = opts.trendDays ?? 7;
   const nowSec = opts.nowSec ?? (summary.sources[0] ? summary.sources[0].measured_at + summary.sources[0].age_sec : 0);
   const ranked = rankSources(summary.sources);
   const cards = ranked.map((s) => {
@@ -94,13 +172,16 @@ export function renderDashboard(summary, opts) {
     const models = info.length ? '<p class="models">' + info.join(' · ') + '</p>' : '';
     const foot = '<p class="meta">measured ' + escapeHtml(localTime(s.measured_at, offsetMin)) + ' (' + age(s.age_sec) + ' ago)' + (s.via ? ' via ' + escapeHtml(s.via) : '') + '</p>';
     if (!s.ok) return '<section class="card">' + head + '<p class="err">' + escapeHtml(s.error || 'unavailable') + '</p>' + foot + '</section>';
+    const sourceTrends = trends && Object.hasOwn(trends, s.source) ? trends[s.source] : null;
     const rows = s.windows.map((w) => {
       const lv = s.stale || w.reset_passed ? 'muted' : level(w.left_pct, warnLeftPct);
       const width = Math.min(100, Math.max(0, w.left_pct));
       let reset = '';
       if (w.reset_passed) reset = 'reset since this measurement';
       else if (w.resets_at !== null) reset = 'resets in ' + until(w.resets_at - nowSec) + ' · ' + escapeHtml(localTime(w.resets_at, offsetMin).slice(5));
-      return '<div class="row ' + lv + '"><div class="label">' + escapeHtml(w.name) + '</div><div class="bar"><span style="width:' + width + '%"></span></div><div class="num">' + pct(w.left_pct) + ' left</div>' + (reset ? '<div class="reset">' + reset + '</div>' : '') + '</div>';
+      const pts = sourceTrends && Object.hasOwn(sourceTrends, w.name) ? sourceTrends[w.name] : null;
+      const trend = renderTrend(pts, w.name, nowSec, trendDays);
+      return '<div class="row ' + lv + '"><div class="label">' + escapeHtml(w.name) + '</div><div class="bar"><span style="width:' + width + '%"></span></div><div class="num">' + pct(w.left_pct) + ' left</div>' + (reset ? '<div class="reset">' + reset + '</div>' : '') + trend + '</div>';
     }).join('');
     return '<section class="card' + (s.stale ? ' is-old' : '') + '">' + head + models + (rows || '<p class="meta">no limit windows reported</p>') + foot + '</section>';
   }).join('');
@@ -128,6 +209,13 @@ const CSS = [
   '.meta{color:var(--muted);font-size:13px;margin:8px 0 0}header .meta{margin:0}.err{color:var(--bad);margin:0}',
   '.row{display:grid;grid-template-columns:64px 1fr 80px;gap:2px 10px;align-items:center;margin:8px 0}',
   '.reset{grid-column:2/4;color:var(--muted);font-size:13px}',
+  '.trend{grid-column:2/4;display:flex;align-items:center;gap:8px;margin-top:4px}',
+  '.trend-lbl{color:var(--muted);font-size:11px;line-height:1;flex:none}',
+  '.spark{display:block;width:100%;max-width:280px;min-width:0;height:auto}',
+  '.spark-guide{stroke:var(--track);stroke-width:1}.spark-mid{stroke-dasharray:2 3}',
+  '.spark-line{fill:none;stroke:var(--good);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}',
+  '.warn .spark-line{stroke:var(--warn)}.bad .spark-line{stroke:var(--bad)}.muted .spark-line{stroke:var(--old)}',
+  '.spark-dot{fill:var(--good)}.warn .spark-dot{fill:var(--warn)}.bad .spark-dot{fill:var(--bad)}.muted .spark-dot{fill:var(--old)}',
   '.bar{height:10px;background:var(--track);border-radius:5px;overflow:hidden}',
   '.bar span{display:block;height:100%;background:var(--good)}.warn .bar span{background:var(--warn)}.bad .bar span{background:var(--bad)}.muted .bar span{background:var(--old)}',
   '.bad .num{color:var(--bad);font-weight:600}',

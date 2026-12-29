@@ -74,6 +74,7 @@ custos는 두 부분이다. 사용자 PC에서 도는 **collector**가 AI 도구
 - 카드 순서: 쓸 수 있는 도구 중 가장 빠듯한 창이 적은 순 → 아직 안 쓴 도구 → 오래된 값 → 못 읽은 도구.
 - 상태 표시: 다 씀(빨간 "used up"), 오래된 값(점선 "old data · 4h", 막대는 회색, 색으로 여유를 말하지 않음), 못 읽음(빨간 "unavailable"). 오래된 값은 "곧 바닥"(주황)과 다른 표시를 쓴다.
 - 남은 %는 정수로, 리셋은 "resets in 2d 15h · 12-21 11:53"처럼 남은 시간과 시각을 함께 보인다. 측정 시각·출처 줄은 카드 맨 아래에 둔다.
+- 최근 추세선: 한도마다 저장된 최근 `TREND_DAYS`일(기본 7, 0~7) 기록에서 `trendSeries`가 도구·한도·시간별로 가장 늦은 정상 측정값을 뽑아 서버에서 인라인 SVG로 그린다(`TREND_DAYS=0`이면 끄고 KV도 이틀만 읽는다). 세로 범위는 남은 비율 0~100%로 고정하고, 점이 1개 이하이면 그리지 않으며, 비어 있는 시간은 이어 그리지 않는다. 화면 읽기 프로그램용 짧은 설명(`aria-label`)을 붙이고 기존 CSP(`default-src 'none'`)를 유지한다.
 
 ### 2-3. 읽는 길
 
@@ -115,7 +116,7 @@ custos는 두 부분이다. 사용자 PC에서 도는 **collector**가 AI 도구
 | `collector/statusline/` | Claude Code statusLine 스크립트 |
 | `collector/schedule/` | Windows 로그온 작업 등록 스크립트 |
 | `worker/src/index.js` | 라우팅, 인증, KV 읽기·쓰기, 최신 값 계산 |
-| `worker/src/core.js` | 스냅숏 검증, 요약, 줄 형식, 시간 묶음, 상수 시간 비교, 해시·HMAC |
+| `worker/src/core.js` | 스냅숏 검증, 요약, 줄 형식, 시간 묶음, 추세 시계열, 상수 시간 비교, 해시·HMAC |
 | `worker/src/mcp.js` | MCP 처리와 도구 정의 |
 | `worker/src/dashboard.js` | 서버에서 그리는 HTML. CSP `default-src 'none'` |
 | `*/test/` | Node 내장 테스트 러너 |

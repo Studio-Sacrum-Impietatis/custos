@@ -1,9 +1,18 @@
-import { MAX_SNAPSHOT_BYTES, validateSnapshot, summarize, formatLines, localDate, hourlyDownsample, historyRows, safeEqual, sha256Hex, sessionValue, sessionOk, SESSION_MAX_AGE, dropGone } from './core.js';
+import { MAX_SNAPSHOT_BYTES, validateSnapshot, summarize, formatLines, localDate, hourlyDownsample, historyRows, trendSeries, safeEqual, sha256Hex, sessionValue, sessionOk, SESSION_MAX_AGE, dropGone } from './core.js';
 import { handleMcp } from './mcp.js';
 import { renderDashboard } from './dashboard.js';
 
 const COOKIE = 'custos_read';
 const MAX_PER_DAY = 600;
+const DEFAULT_TREND_DAYS = 7;
+
+export function parseTrendDays(v) {
+  if (v === undefined || v === null) return DEFAULT_TREND_DAYS;
+  const s = String(v).trim();
+  if (!/^\d+$/.test(s)) return DEFAULT_TREND_DAYS;
+  const n = Number(s);
+  return n >= 0 && n <= DEFAULT_TREND_DAYS ? n : DEFAULT_TREND_DAYS;
+}
 
 function settings(env) {
   const int = (v, d) => (v === undefined || v === '' || Number.isNaN(Number(v)) ? d : Number(v));
@@ -15,6 +24,7 @@ function settings(env) {
     dropAfterSec: int(env.DROP_AFTER_MINUTES, 60) * 60,
     allowPathToken: env.ALLOW_PATH_TOKEN !== 'false',
     title: env.DASHBOARD_TITLE || 'custos',
+    trendDays: parseTrendDays(env.TREND_DAYS),
   };
 }
 
@@ -51,20 +61,27 @@ async function readDay(env, day) {
   }
 }
 
-export async function latestSnapshot(env, nowSec, cfg) {
-  const snaps = [...(await readDay(env, localDate(nowSec - 86400, cfg.offsetMin))), ...(await readDay(env, localDate(nowSec, cfg.offsetMin)))];
+async function readRecentDays(env, nowSec, cfg, days) {
+  const dates = [];
+  for (let d = days - 1; d >= 0; d--) dates.push(localDate(nowSec - d * 86400, cfg.offsetMin));
+  return Promise.all(dates.map((day) => readDay(env, day)));
+}
+
+function latestFromSnapshots(snaps, dropAfterSec) {
   if (!snaps.length) return null;
   const sources = {};
   for (const snap of snaps) {
     for (const [k, s] of Object.entries(snap.sources)) sources[k] = { ...s, captured_at: s.captured_at === null ? snap.ts : s.captured_at, seen_at: snap.ts };
   }
-  return dropGone({ v: 1, ts: snaps[snaps.length - 1].ts, sources }, cfg.dropAfterSec);
+  return dropGone({ v: 1, ts: snaps[snaps.length - 1].ts, sources }, dropAfterSec);
+}
+
+export async function latestSnapshot(env, nowSec, cfg) {
+  return latestFromSnapshots((await readRecentDays(env, nowSec, cfg, 2)).flat(), cfg.dropAfterSec);
 }
 
 export async function history(env, nowSec, cfg, days) {
-  const all = [];
-  for (let d = days - 1; d >= 0; d--) all.push(...(await readDay(env, localDate(nowSec - d * 86400, cfg.offsetMin))));
-  return all;
+  return (await readRecentDays(env, nowSec, cfg, days)).flat();
 }
 
 async function ingestAuthorized(request, env) {
@@ -178,9 +195,20 @@ export default {
           headers: { location: clean, 'set-cookie': COOKIE + '=' + (await sessionValue(sessionKey(env), await readTokenId(env), nowSec)) + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + SESSION_MAX_AGE, 'cache-control': 'no-store' },
         });
       }
-      const summary = summarize(await latestSnapshot(env, nowSec, cfg), nowSec, cfg.staleAfterSec);
-      if (path === '/api/latest') return json({ tz_offset_minutes: cfg.offsetMin, ...summary });
-      const html = renderDashboard(summary, { offsetMin: cfg.offsetMin, warnLeftPct: cfg.warnLeftPct, title: cfg.title, refreshSec: 300, nowSec });
+      if (path === '/api/latest') {
+        const summary = summarize(await latestSnapshot(env, nowSec, cfg), nowSec, cfg.staleAfterSec);
+        return json({ tz_offset_minutes: cfg.offsetMin, ...summary });
+      }
+      let summary;
+      let trends = null;
+      if (cfg.trendDays === 0) {
+        summary = summarize(await latestSnapshot(env, nowSec, cfg), nowSec, cfg.staleAfterSec);
+      } else {
+        const recent = await readRecentDays(env, nowSec, cfg, cfg.trendDays + 1);
+        summary = summarize(latestFromSnapshots(recent.slice(-2).flat(), cfg.dropAfterSec), nowSec, cfg.staleAfterSec);
+        trends = trendSeries(recent.flat(), nowSec, cfg.trendDays);
+      }
+      const html = renderDashboard(summary, { offsetMin: cfg.offsetMin, warnLeftPct: cfg.warnLeftPct, title: cfg.title, refreshSec: 300, nowSec, trends, trendDays: cfg.trendDays });
       return new Response(html, {
         headers: {
           'content-type': 'text/html; charset=utf-8',
