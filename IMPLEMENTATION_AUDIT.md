@@ -219,3 +219,7 @@ Codex·agy가 앞선 보안 결론(SECURITY.md)을 반박해 보는 검토를 �
 ### 확인
 - 테스트: `cd worker && npm test` 30개 통과(기록 없음, 한 점, 중간이 빈 기록, 한도 초기화, 라벨 이스케이프, 다중 PC·마지막 실패 보존, `TREND_DAYS` 0/3/잘못된 값과 KV 읽기 횟수, CSP·`/api/latest`·MCP 불변 포함). 로컬 Node가 22.23.5이므로 Node 24·26 실행은 PR CI로 확인한다.
 - 지어낸 표본 데이터로 넓은 화면(1280×900)과 휴대폰 너비(375×812)에서 가로 넘침 없음과 추세선 렌더링을 확인했다(캡처는 레포 밖).
+
+## 2026-12-29 릴리스 본문 패치노트 스크립트 (#33)
+
+- `scripts/release-notes.mjs`와 테스트(`collector/test/release-notes.test.mjs`)를 추가해 `PATCH_NOTES.md`의 해당 버전 절을 릴리스 본문 자동 목록 앞에 붙인다(의존성·네트워크·`gh` 호출 없음, 로컬 Node `v22.23.5`에서 `collector` 56개·`worker` 30개 통과 및 `v0.1.1`·`v0.3.0` 확인, Node 24+는 PR CI 확인).

@@ -115,6 +115,7 @@ custos는 두 부분이다. 사용자 PC에서 도는 **collector**가 AI 도구
 | `collector/lib/exec.mjs` | 명령 실행(시간 제한, Windows `cmd.exe` 처리, 설치 여부), 시각·창 이름 도우미 |
 | `collector/statusline/` | Claude Code statusLine 스크립트 |
 | `collector/schedule/` | Windows 로그온 작업 등록 스크립트 |
+| `scripts/release-notes.mjs` | GitHub Release 본문 앞에 `PATCH_NOTES.md`의 해당 버전 절을 붙이는 스크립트 |
 | `worker/src/index.js` | 라우팅, 인증, KV 읽기·쓰기, 최신 값 계산 |
 | `worker/src/core.js` | 스냅숏 검증, 요약, 줄 형식, 시간 묶음, 추세 시계열, 상수 시간 비교, 해시·HMAC |
 | `worker/src/mcp.js` | MCP 처리와 도구 정의 |
