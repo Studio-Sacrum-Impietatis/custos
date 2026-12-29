@@ -179,6 +179,48 @@ export function historyRows(snapshots, sourceFilter) {
   return rows;
 }
 
+export function trendSeries(snapshots, nowSec, days = 7) {
+  const startSec = nowSec - days * 86400;
+  const maxSec = nowSec + 600;
+  const bySource = Object.create(null);
+  for (const snap of snapshots || []) {
+    if (!snap || !snap.sources) continue;
+    for (const [name, s] of Object.entries(snap.sources)) {
+      if (!s || !s.ok || !Array.isArray(s.windows)) continue;
+      const ts = s.captured_at === null || s.captured_at === undefined ? snap.ts : s.captured_at;
+      if (!isNum(ts) || ts < startSec || ts > maxSec) continue;
+      const hour = Math.floor(ts / 3600);
+      let byWin = bySource[name];
+      if (!byWin) {
+        byWin = Object.create(null);
+        bySource[name] = byWin;
+      }
+      for (const w of s.windows) {
+        if (!w || typeof w.name !== 'string' || !isNum(w.used_pct)) continue;
+        let byHour = byWin[w.name];
+        if (!byHour) {
+          byHour = new Map();
+          byWin[w.name] = byHour;
+        }
+        const prev = byHour.get(hour);
+        if (!prev || ts >= prev.ts) {
+          const left_pct = Math.max(0, Math.min(100, Math.round((100 - w.used_pct) * 10) / 10));
+          byHour.set(hour, { hour, ts, left_pct });
+        }
+      }
+    }
+  }
+  const out = Object.create(null);
+  for (const name of Object.keys(bySource)) {
+    const wins = Object.create(null);
+    for (const wname of Object.keys(bySource[name])) {
+      wins[wname] = [...bySource[name][wname].values()].sort((a, b) => a.hour - b.hour);
+    }
+    out[name] = wins;
+  }
+  return out;
+}
+
 export function safeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const enc = new TextEncoder();
