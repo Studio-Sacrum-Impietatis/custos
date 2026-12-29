@@ -24,13 +24,30 @@ test('custos.mjs runs --help when invoked directly', () => {
   assert.match(res.stdout, /^usage: node custos\.mjs /);
 });
 
-test('custos.mjs runs --help when invoked through a directory or file symlink', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'custos-symlink-'));
+function assertMatchesDirectHelp(res) {
+  const direct = runCli(['--help']);
+  assert.equal(direct.status, 0);
+  assert.equal(res.status, 0);
+  assert.equal(res.stderr, '');
+  assert.equal(res.stdout, direct.stdout);
+}
+
+test('custos.mjs runs --help when invoked through a directory symlink', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'custos-dir-symlink-'));
   try {
     const dirLink = join(dir, 'collector-link');
+    symlinkSync(collectorDir, dirLink, 'junction');
+    assertMatchesDirectHelp(runCli(['--help'], join(dirLink, 'custos.mjs'), tmpdir()));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('custos.mjs runs --help when invoked through a file symlink', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'custos-file-symlink-'));
+  try {
     const fileLink = join(dir, 'custos-link.mjs');
     try {
-      symlinkSync(collectorDir, dirLink, 'dir');
       symlinkSync(custosPath, fileLink, 'file');
     } catch (err) {
       if (err?.code === 'EPERM' || err?.code === 'EACCES') {
@@ -40,16 +57,7 @@ test('custos.mjs runs --help when invoked through a directory or file symlink', 
       throw err;
     }
 
-    const direct = runCli(['--help']);
-    const viaDirLink = runCli(['--help'], join(dirLink, 'custos.mjs'), tmpdir());
-    const viaFileLink = runCli(['--help'], fileLink, tmpdir());
-
-    assert.equal(direct.status, 0);
-    for (const res of [viaDirLink, viaFileLink]) {
-      assert.equal(res.status, 0);
-      assert.equal(res.stderr, '');
-      assert.equal(res.stdout, direct.stdout);
-    }
+    assertMatchesDirectHelp(runCli(['--help'], fileLink, tmpdir()));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

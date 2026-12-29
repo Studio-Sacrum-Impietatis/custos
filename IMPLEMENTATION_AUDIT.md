@@ -229,5 +229,6 @@ Codex·agy가 앞선 보안 결론(SECURITY.md)을 반박해 보는 검토를 �
 ## 2026-12-29 심볼릭 링크 경로로 collector 실행 시 무응답 종료 수정 (#43)
 
 - `collector/custos.mjs`: 끝의 실행 판정을 `scripts/release-notes.mjs`와 같은 `isMainModule()`(`realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))`, `argv[1]`이 없거나 예외가 나면 `false`)로 바꿨다.
-- `collector/test/custos.test.mjs`: 직접 실행, 폴더·파일 심볼릭 링크 실행, 다른 모듈에서의 `import`, `argv[1]`이 없거나 없는 파일일 때의 `--help` 동작을 검증하는 테스트 4개를 추가했다.
-- 확인(`v24.24.0`, Linux): `collector` 62개·`worker` 30개 테스트 통과. `--help` 실행 비교(모두 종료 코드 0): 고치기 전 직접 실행 153바이트, 폴더·파일 심볼릭 링크 각 0바이트 → 고친 뒤 직접 실행·폴더 심볼릭 링크·파일 심볼릭 링크 모두 153바이트.
+- `collector/test/custos.test.mjs`: 직접 실행, 폴더·파일 심볼릭 링크 실행(폴더는 `'junction'`, 파일 링크만 권한 예외 시 건너뜀), 다른 모듈에서의 `import`, `argv[1]`이 없거나 없는 파일일 때의 `--help` 동작을 검증하는 테스트 5개를 추가했다.
+- 확인(`v24.24.0`, Linux): `collector` 63개·`worker` 30개 테스트 통과. `--help` 실행 비교(모두 종료 코드 0): 고치기 전 직접 실행 153바이트, 폴더·파일 심볼릭 링크 각 0바이트 → 고친 뒤 직접 실행·폴더 심볼릭 링크·파일 심볼릭 링크 모두 153바이트.
+- 확인 전: Windows에서의 실제 실행.
