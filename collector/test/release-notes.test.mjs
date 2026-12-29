@@ -1,14 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { releaseBody } from '../../scripts/release-notes.mjs';
 
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const scriptPath = fileURLToPath(new URL('../../scripts/release-notes.mjs', import.meta.url));
 
-function runCli(args, input = '', cwd = undefined) {
-  return spawnSync(process.execPath, [scriptPath, ...args], {
+function runCli(args, input = '', cwd = undefined, entryPath = scriptPath) {
+  return spawnSync(process.execPath, [entryPath, ...args], {
     input,
     cwd,
     encoding: 'utf8',
@@ -208,4 +211,54 @@ test('CLI reads PATCH_NOTES.md relative to the script from another working direc
   assert.equal(fromTmp.stderr, '');
   assert.equal(fromTmp.stdout, fromRepo.stdout);
   assert.match(fromTmp.stdout, /\n\n---\n\n## \[0\.3\.0\]/);
+});
+
+test('CLI runs when invoked through a directory or file symlink', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'custos-release-notes-'));
+  try {
+    const repoLink = join(dir, 'repo-link');
+    const fileLink = join(dir, 'release-notes-link.mjs');
+    try {
+      symlinkSync(repoRoot, repoLink, 'dir');
+      symlinkSync(scriptPath, fileLink, 'file');
+    } catch (err) {
+      if (err?.code === 'EPERM' || err?.code === 'EACCES') {
+        t.skip(`symlinks are not permitted in this environment (${err.code})`);
+        return;
+      }
+      throw err;
+    }
+
+    const body = '## [0.3.0](https://github.com/Studio-Sacrum-Impietatis/custos/compare/v0.2.0...v0.3.0) (2026-12-24)\n';
+    const direct = runCli(['v0.3.0'], body);
+    const viaDirLink = runCli(['v0.3.0'], body, tmpdir(), join(repoLink, 'scripts', 'release-notes.mjs'));
+    const viaFileLink = runCli(['v0.3.0'], body, tmpdir(), fileLink);
+
+    assert.equal(direct.status, 0);
+    for (const res of [viaDirLink, viaFileLink]) {
+      assert.equal(res.status, 0);
+      assert.equal(res.stderr, '');
+      assert.equal(res.stdout, direct.stdout);
+      assert.match(res.stdout, /\n\n---\n\n## \[0\.3\.0\]/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('importing release-notes.mjs does not run the CLI even with a synthetic argv[1]', () => {
+  const moduleUrl = new URL('../../scripts/release-notes.mjs', import.meta.url).href;
+  const res = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import { releaseBody } from ${JSON.stringify(moduleUrl)}; process.stdout.write(typeof releaseBody);`,
+      'nonexistent-entry',
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.equal(res.status, 0);
+  assert.equal(res.stderr, '');
+  assert.equal(res.stdout, 'function');
 });
