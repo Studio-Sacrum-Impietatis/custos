@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/Studio-Sacrum-Impietatis/custos/compare/v0.3.0...v0.4.0) (2026-12-30)
+
+
+### Features
+
+* build the GitHub Release body from the patch notes ([#41](https://github.com/Studio-Sacrum-Impietatis/custos/issues/41)) ([2f1aadb](https://github.com/Studio-Sacrum-Impietatis/custos/commit/2f1aadb55cba62ff7182fa3abbb2d68039608c74)), refs [#33](https://github.com/Studio-Sacrum-Impietatis/custos/issues/33)
+* **worker:** show a 7-day trend line per usage limit ([#39](https://github.com/Studio-Sacrum-Impietatis/custos/issues/39)) ([cdea9f3](https://github.com/Studio-Sacrum-Impietatis/custos/commit/cdea9f3d613b664a3e1650f543d8fef77d7b4ef3)), refs [#38](https://github.com/Studio-Sacrum-Impietatis/custos/issues/38)
+
+
+### Bug Fixes
+
+* **collector:** detect main module through symlinked paths ([#44](https://github.com/Studio-Sacrum-Impietatis/custos/issues/44)) ([3dda676](https://github.com/Studio-Sacrum-Impietatis/custos/commit/3dda67620aa7f35047ab7459cc3c58501c9d43fb)), refs [#43](https://github.com/Studio-Sacrum-Impietatis/custos/issues/43)
+
 ## [0.3.0](https://github.com/Studio-Sacrum-Impietatis/custos/compare/v0.2.0...v0.3.0) (2026-12-24)
 
 
